@@ -35,6 +35,8 @@ async function waitFor(url, child) {
 
 /** Pass `mobile` to serve the phone app's web export instead of the web app. */
 export async function startStack(supabase, { mobile } = {}) {
+  // Test servers that are already running, such as the Docker images.
+  if (process.env.E2E_RUNNING) return () => {};
   const children = [];
   const start = (args, cwd, env) => {
     const child = spawn(process.execPath, args, { cwd: path.join(root, cwd), env: { ...process.env, ...env }, stdio: ['ignore', 'ignore', 'inherit'] });

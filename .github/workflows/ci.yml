@@ -1,0 +1,53 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx supabase start -x realtime,imgproxy,studio,edge-runtime,logflare,vector,supavisor,postgres-meta
+      - run: npm run test:integration
+      - name: Write public settings for both apps
+        run: |
+          key=$(npx supabase status -o env | sed -n 's/^PUBLISHABLE_KEY="\(.*\)"$/\1/p')
+          for prefix in NEXT_PUBLIC EXPO_PUBLIC; do
+            echo "${prefix}_SUPABASE_URL=http://127.0.0.1:54321"
+            echo "${prefix}_SUPABASE_PUBLISHABLE_KEY=$key"
+            echo "${prefix}_API_URL=http://localhost:4000"
+          done >> "$GITHUB_ENV"
+      - run: npm run build:web
+      - run: npm run export:web -w @whsto/mobile
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+
+  mobile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run bundle:check -w @whsto/mobile

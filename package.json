@@ -16,7 +16,7 @@
     "lint": "eslint .",
     "test": "npm run test -w @whsto/core && npm run test -w @whsto/api",
     "test:integration": "npm run test:integration -w @whsto/api",
-    "test:e2e": "npm run test:e2e -w @whsto/web",
+    "test:e2e": "npm run test:e2e -w @whsto/web && npm run test:e2e -w @whsto/mobile",
     "build:web": "npm run build -w @whsto/web",
     "check": "npm run typecheck && npm run lint && npm run test"
   },
@@ -28,5 +28,5 @@
     "typescript": "~6.0.0",
     "typescript-eslint": "^8.77.0"
   },
-  "overrides": { "react": "19.3.0", "react-dom": "19.3.0", "@types/react": "~19.2.0" }
+  "overrides": { "react": "19.3.0", "react-dom": "19.3.0", "@types/react": "~19.2.0", "katex": "^0.19.1", "exceljs": { "unzipper": "^0.12.5", "uuid": "^11.1.1" } }
 }
