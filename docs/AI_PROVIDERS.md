@@ -13,7 +13,7 @@ Features ask the router (`apps/api/src/ai/router.ts`) for a capability. The tabl
 
 ## Status
 
-On 24 December 2026 the hosted API got real answers from Groq (chat, a proposed reminder, transcription), OpenRouter (chat) and `gemini-3.5-flash-lite` (titles). `gemini-3.8-flash` was over capacity or silent on every try. **Anthropic, OpenAI and Tavily have not been called for real.** The adapters follow the official SDKs and are tested with recorded responses and a simulator. Model names and prices, OpenAI's and Tavily's above all, must be checked against your account before launch: a wrong name makes the router fall back, and a wrong price makes the budget wrong.
+On 24 December 2026 the hosted API got real answers from Groq (chat, a proposed reminder, transcription), OpenRouter (chat) and `gemini-3.5-flash-lite` (chat, a proposed reminder, titles). `gemini-3.8-flash` was over capacity or silent on every try. **Anthropic, OpenAI and Tavily have not been called for real.** The adapters follow the official SDKs and are tested with recorded responses and a simulator. Model names and prices, OpenAI's and Tavily's above all, must be checked against your account before launch: a wrong name makes the router fall back, and a wrong price makes the budget wrong.
 
 ## Free plans
 
