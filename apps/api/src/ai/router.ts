@@ -1,0 +1,207 @@
+import type { FastifyBaseLogger } from 'fastify';
+import type { Config } from '../config.ts';
+import { ok, type Db } from '../db.ts';
+import { AppError } from '../errors.ts';
+import { createAnthropic } from './providers/anthropic.ts';
+import { createMock } from './providers/mock.ts';
+import { createOpenAi } from './providers/openai.ts';
+import { createTavily } from './providers/tavily.ts';
+import {
+  AiError, type Capability, type ProviderAdapter, type Route, type SearchResult, type TextEvent, type TextRequest, type TokenUsage,
+} from './types.ts';
+
+const CATALOG_TTL = 60_000;
+/** Longest silence allowed from a provider before moving on. Models may think for a while first. */
+const IDLE_TIMEOUT = 90_000;
+
+/** Adding a provider: write an adapter, register it here, add its rows to ai_model_catalog. */
+export function createAdapters(config: Config): Map<string, ProviderAdapter> {
+  const adapters: ProviderAdapter[] = [];
+  if (config.AI_MOCK) adapters.push(createMock());
+  else {
+    if (config.ANTHROPIC_API_KEY) adapters.push(createAnthropic(config.ANTHROPIC_API_KEY));
+    if (config.OPENAI_API_KEY) adapters.push(createOpenAi(config.OPENAI_API_KEY, config.OPENAI_BASE_URL));
+    if (config.TAVILY_API_KEY) adapters.push(createTavily(config.TAVILY_API_KEY));
+  }
+  return new Map(adapters.map((a) => [a.id, a]));
+}
+
+const METHODS: Record<Capability, keyof ProviderAdapter> = {
+  text: 'streamText', stt: 'transcribe', tts: 'speak', embeddings: 'embed', search: 'search',
+};
+const mockRoute = (capability: Capability, tier: Route['tier']): Route => ({
+  provider: 'mock', model: 'simulator', capability, tier, vision: true, priority: 0,
+  inputUsd: 0, outputUsd: 0, cachedUsd: 0, unitUsd: 0,
+});
+export const mockCatalog: Route[] = [
+  mockRoute('text', 'smart'), mockRoute('text', 'fast'), mockRoute('stt', 'smart'), mockRoute('search', 'smart'),
+];
+
+export interface CallContext { userId: string; task: string; signal: AbortSignal }
+interface Needs { tier?: Route['tier']; vision?: boolean; pdf?: boolean }
+
+export function costOf(route: Route, usage: TokenUsage): number {
+  return (usage.input * route.inputUsd + usage.output * route.outputUsd + usage.cached * route.cachedUsd) / 1e6 + route.unitUsd;
+}
+
+export class AiRouter {
+  private readonly db: Db;
+  private readonly adapters: Map<string, ProviderAdapter>;
+  private readonly log: FastifyBaseLogger;
+  private catalog: { routes: Route[]; at: number } | null = null;
+
+  constructor(db: Db, adapters: Map<string, ProviderAdapter>, log: FastifyBaseLogger) {
+    this.db = db;
+    this.adapters = adapters;
+    this.log = log;
+  }
+
+  get isMock() {
+    return this.adapters.has('mock');
+  }
+
+  private async loadCatalog(): Promise<Route[]> {
+    if (this.isMock) return mockCatalog;
+    if (this.catalog && Date.now() - this.catalog.at < CATALOG_TTL) return this.catalog.routes;
+    try {
+      const rows = ok(await this.db.from('ai_model_catalog').select('*, ai_providers!inner(enabled)')
+        .eq('enabled', true).eq('ai_providers.enabled', true).order('priority'));
+      const routes = rows.map((r): Route => ({
+        provider: r.provider_id, model: r.model, capability: r.capability, tier: r.tier, vision: r.vision, priority: r.priority,
+        inputUsd: Number(r.input_usd_per_mtok), outputUsd: Number(r.output_usd_per_mtok),
+        cachedUsd: Number(r.cached_usd_per_mtok), unitUsd: Number(r.unit_usd),
+      }));
+      this.catalog = { routes, at: Date.now() };
+      return routes;
+    } catch (error) {
+      if (!this.catalog) throw error;
+      this.log.warn({ err: error }, 'model catalog refresh failed, using the previous one');
+      return this.catalog.routes;
+    }
+  }
+
+  /** Usable routes, best first. If a tier has none, any model that can do the job will serve. */
+  async routes(capability: Capability, needs: Needs = {}): Promise<Route[]> {
+    const usable = (await this.loadCatalog()).filter((r) => {
+      const adapter = this.adapters.get(r.provider);
+      return r.capability === capability && !!adapter?.[METHODS[capability]] &&
+        (!needs.vision || r.vision) && (!needs.pdf || !!adapter.nativePdf);
+    }).sort((a, b) => a.priority - b.priority);
+    if (!needs.tier) return usable;
+    return [...usable.filter((r) => r.tier === needs.tier), ...usable.filter((r) => r.tier !== needs.tier)];
+  }
+
+  async can(capability: Capability, needs: Needs = {}) {
+    return (await this.routes(capability, needs)).length > 0;
+  }
+
+  private async select(capability: Capability, needs: Needs = {}): Promise<Route[]> {
+    const routes = await this.routes(capability, needs);
+    if (!routes.length) throw new AppError(503, 'ai_unavailable');
+    const [spend, setting] = await Promise.all([
+      this.db.rpc('ai_spend_today'),
+      this.db.from('app_settings').select('value').eq('key', 'daily_budget_usd').single(),
+    ]);
+    if (Number(ok(spend)) >= Number(ok(setting).value)) throw new AppError(503, 'budget');
+    return routes;
+  }
+
+  private async record(route: Route, ctx: CallContext, usage: TokenUsage, startedAt: number, error: unknown) {
+    const aborted = ctx.signal.aborted;
+    const used = usage.input + usage.output + usage.cached > 0;
+    const { error: dbError } = await this.db.from('usage_records').insert({
+      user_id: ctx.userId, task: ctx.task, provider: route.provider, model: route.model,
+      status: aborted ? 'aborted' : error ? 'error' : 'ok',
+      error_code: error && !aborted ? (error instanceof AiError ? error.code : (error as Error).name) : null,
+      input_tokens: usage.input, output_tokens: usage.output, cached_tokens: usage.cached,
+      cost_usd: error && !used ? 0 : costOf(route, usage),
+      latency_ms: Date.now() - startedAt,
+    });
+    if (dbError) this.log.error({ err: dbError }, 'could not record AI usage');
+  }
+
+  /**
+   * Streams an answer from the best route, moving to the next one if it fails before producing
+   * anything. After output or a tool call the failure is final: a restart would repeat them.
+   */
+  async *streamText(request: TextRequest, ctx: CallContext, needs: Needs = {}): AsyncGenerator<TextEvent, Route> {
+    const routes = await this.select('text', {
+      ...needs,
+      vision: needs.vision || request.messages.some((m) => m.parts.some((p) => p.type === 'image')),
+    });
+    let failure: unknown;
+    for (const route of routes) {
+      const usage: TokenUsage = { input: 0, output: 0, cached: 0 };
+      const startedAt = Date.now();
+      const idle = new AbortController();
+      let timer = setTimeout(() => idle.abort(new Error('provider timed out')), IDLE_TIMEOUT);
+      let started = false;
+      let error: unknown = null;
+      let finished = false;
+      try {
+        const stream = this.adapters.get(route.provider)!.streamText!(route.model, {
+          ...request, signal: AbortSignal.any([ctx.signal, idle.signal]),
+        }, usage);
+        for await (const event of stream) {
+          clearTimeout(timer);
+          started = true;
+          yield event;
+          timer = setTimeout(() => idle.abort(new Error('provider timed out')), IDLE_TIMEOUT);
+        }
+        finished = true;
+        return route;
+      } catch (e) {
+        finished = true;
+        error = e;
+      } finally {
+        clearTimeout(timer);
+        // `finished` stays false when the consumer stops reading.
+        await this.record(route, ctx, usage, startedAt, finished ? error : new Error('abandoned'));
+      }
+      if (ctx.signal.aborted) throw error;
+      failure = error;
+      this.log.warn({ err: error, provider: route.provider, model: route.model, task: ctx.task }, 'AI provider failed');
+      if (started || (error instanceof AiError && error.code === 'ai_refused')) break;
+    }
+    throw failure instanceof AiError ? new AppError(502, failure.code) : new AppError(502, 'ai_failed');
+  }
+
+  /** Collects a short answer, for titles and structured extraction. */
+  async text(request: Omit<TextRequest, 'signal'>, ctx: CallContext, needs: Needs = {}): Promise<string> {
+    let out = '';
+    for await (const event of this.streamText({ ...request, signal: ctx.signal }, ctx, needs)) {
+      if (event.type === 'text') out += event.text;
+    }
+    return out;
+  }
+
+  private async once<T>(capability: Capability, ctx: CallContext, call: (a: ProviderAdapter, r: Route, u: TokenUsage) => Promise<T>): Promise<T> {
+    for (const route of await this.select(capability)) {
+      const usage: TokenUsage = { input: 0, output: 0, cached: 0 };
+      const startedAt = Date.now();
+      try {
+        const result = await call(this.adapters.get(route.provider)!, route, usage);
+        await this.record(route, ctx, usage, startedAt, null);
+        return result;
+      } catch (error) {
+        await this.record(route, ctx, usage, startedAt, error);
+        if (ctx.signal.aborted) throw error;
+        this.log.warn({ err: error, provider: route.provider, task: ctx.task }, 'AI provider failed');
+      }
+    }
+    throw new AppError(502, 'ai_failed');
+  }
+
+  transcribe(audio: { data: Buffer; name: string; mime: string }, ctx: CallContext): Promise<string> {
+    return this.once('stt', ctx, (a, r) => a.transcribe!(r.model, audio, ctx.signal));
+  }
+  speak(text: string, ctx: CallContext) {
+    return this.once('tts', ctx, (a, r) => a.speak!(r.model, text, ctx.signal));
+  }
+  embed(texts: string[], ctx: CallContext): Promise<number[][]> {
+    return this.once('embeddings', ctx, (a, r, u) => a.embed!(r.model, texts, u, ctx.signal));
+  }
+  search(query: string, ctx: CallContext): Promise<SearchResult> {
+    return this.once('search', ctx, (a, r, u) => a.search!(r.model, query, u, ctx.signal));
+  }
+}

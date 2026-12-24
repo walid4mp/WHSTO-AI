@@ -1,0 +1,32 @@
+{
+  "name": "whsto-ai",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": ["apps/*", "packages/*"],
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "dev:api": "npm run dev -w @whsto/api",
+    "dev:web": "npm run dev -w @whsto/web",
+    "dev:mobile": "npm run start -w @whsto/mobile",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "test": "npm run test -w @whsto/core && npm run test -w @whsto/api",
+    "test:integration": "npm run test:integration -w @whsto/api",
+    "test:e2e": "npm run test:e2e -w @whsto/web",
+    "build:web": "npm run build -w @whsto/web",
+    "check": "npm run typecheck && npm run lint && npm run test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.0.0",
+    "supabase": "^3.8.0",
+    "typescript": "~6.0.0",
+    "typescript-eslint": "^8.77.0"
+  },
+  "overrides": { "react": "19.3.0", "react-dom": "19.3.0", "@types/react": "~19.2.0" }
+}

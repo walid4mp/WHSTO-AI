@@ -1,0 +1,140 @@
+import type { PRIORITIES, RECURRENCES, TASK_STATUSES, ActionType, LOCALES } from './schemas.ts';
+
+export type Locale = (typeof LOCALES)[number];
+export type Priority = (typeof PRIORITIES)[number];
+export type TaskStatus = (typeof TASK_STATUSES)[number];
+export type Recurrence = (typeof RECURRENCES)[number];
+export type UsageKind = 'message' | 'image' | 'file' | 'voice' | 'search';
+
+export interface Capabilities {
+  text: boolean;
+  vision: boolean;
+  stt: boolean;
+  tts: boolean;
+  search: boolean;
+  /** True when answers come from the built-in test provider instead of a real model. */
+  mock: boolean;
+}
+export interface Profile {
+  id: string;
+  email: string;
+  display_name: string;
+  avatar_url: string | null;
+  locale: Locale;
+  theme: 'dark' | 'light' | 'system';
+  timezone: string;
+  memory_enabled: boolean;
+  notifications_enabled: boolean;
+}
+export interface Session {
+  id: string;
+  created_at: string;
+  last_active_at: string;
+  user_agent: string | null;
+  ip: string | null;
+  is_current: boolean;
+}
+export interface Conversation {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  snippet?: string | null;
+}
+export interface Source {
+  title: string;
+  url: string;
+  snippet: string;
+  published_at: string | null;
+}
+export interface Attachment {
+  id: string;
+  name: string;
+  mime: string;
+  size_bytes: number;
+  kind: 'image' | 'document';
+  status: 'ready' | 'no_text' | 'failed';
+  truncated: boolean;
+  created_at: string;
+  url?: string | null;
+}
+export interface ActionProposal {
+  id: string;
+  type: ActionType;
+  payload: Record<string, unknown>;
+  payload_hash: string;
+  origin: 'chat' | 'file';
+  status: 'pending' | 'executed' | 'rejected' | 'failed';
+  message_id: string | null;
+  expires_at: string;
+  created_at: string;
+}
+export interface ActionLog {
+  id: number;
+  event: 'proposed' | 'edited' | 'approved' | 'rejected' | 'executed' | 'failed';
+  payload_hash: string;
+  detail: Record<string, unknown>;
+  created_at: string;
+}
+export interface Message {
+  id: string;
+  conversation_id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  status: 'streaming' | 'complete' | 'stopped' | 'error';
+  error_code: string | null;
+  model: string | null;
+  provider: string | null;
+  sources: Source[];
+  created_at: string;
+  attachments: Attachment[];
+  actions: ActionProposal[];
+}
+export interface Memory { id: string; content: string; source: 'user' | 'action'; created_at: string; updated_at: string }
+export interface Task {
+  id: string;
+  title: string;
+  notes: string;
+  due_at: string | null;
+  priority: Priority;
+  status: TaskStatus;
+  source: 'user' | 'action';
+  completed_at: string | null;
+  created_at: string;
+}
+export interface Reminder {
+  id: string;
+  title: string;
+  task_id: string | null;
+  remind_at: string;
+  timezone: string;
+  recurrence: Recurrence;
+  status: 'active' | 'paused' | 'completed';
+  last_fired_at: string | null;
+}
+export interface Doc { id: string; tool: string; title: string; content: string; source: 'user' | 'action'; updated_at: string }
+export interface AppNotification {
+  id: string;
+  type: 'reminder' | 'system';
+  title: string;
+  body: string;
+  read_at: string | null;
+  created_at: string;
+}
+export interface UsageRow {
+  kind: UsageKind;
+  day: { used: number; limit: number };
+  month: { used: number; limit: number };
+}
+export interface Usage { rows: UsageRow[]; day_resets_at: string; month_resets_at: string }
+export interface Page<T> { items: T[]; next: string | null }
+
+export type StreamEvent =
+  | { type: 'start'; conversation: Conversation; user_message_id: string; assistant_id: string }
+  | { type: 'delta'; text: string }
+  | { type: 'tool'; name: string }
+  | { type: 'sources'; sources: Source[] }
+  | { type: 'action'; action: ActionProposal }
+  | { type: 'title'; title: string }
+  | { type: 'done'; status: Message['status'] }
+  | { type: 'error'; code: string };

@@ -1,0 +1,64 @@
+export type Part =
+  | { type: 'text'; text: string }
+  | { type: 'image'; mime: string; data: Buffer }
+  | { type: 'pdf'; name: string; data: Buffer };
+export interface ChatMessage { role: 'user' | 'assistant'; parts: Part[] }
+
+export interface ToolSpec { name: string; description: string; schema: Record<string, unknown> }
+
+export interface TextRequest {
+  system: string;
+  messages: ChatMessage[];
+  maxTokens: number;
+  effort?: 'low' | 'medium' | 'high';
+  tools?: ToolSpec[];
+  /** Runs a tool and returns the text the model sees. Must not throw for bad input. */
+  onTool?: (name: string, input: unknown) => Promise<string>;
+  /** Constrains the answer to JSON matching this schema. */
+  jsonSchema?: Record<string, unknown>;
+  signal: AbortSignal;
+}
+export type TextEvent = { type: 'text'; text: string } | { type: 'tool'; name: string };
+
+export interface TokenUsage { input: number; output: number; cached: number }
+export interface SearchHit { title: string; url: string; snippet: string; published_at: string | null }
+/** `notes` holds findings from providers whose raw page text is not readable. */
+export interface SearchResult { hits: SearchHit[]; notes?: string }
+
+/**
+ * One adapter per provider; implement only the methods it supports.
+ * Adapters throw AiError for known failures and let `usage` accumulate as they go,
+ * so tokens are recorded even when a request is stopped half-way.
+ */
+export interface ProviderAdapter {
+  readonly id: string;
+  /** Reads PDF pages directly, including scans. */
+  readonly nativePdf?: boolean;
+  streamText?(model: string, request: TextRequest, usage: TokenUsage): AsyncGenerator<TextEvent>;
+  transcribe?(model: string, audio: { data: Buffer; name: string; mime: string }, signal: AbortSignal): Promise<string>;
+  speak?(model: string, text: string, signal: AbortSignal): Promise<{ data: Buffer; mime: string }>;
+  embed?(model: string, texts: string[], usage: TokenUsage, signal: AbortSignal): Promise<number[][]>;
+  search?(model: string, query: string, usage: TokenUsage, signal: AbortSignal): Promise<SearchResult>;
+}
+
+export type Capability = 'text' | 'stt' | 'tts' | 'embeddings' | 'search';
+export interface Route {
+  provider: string;
+  model: string;
+  capability: Capability;
+  tier: 'smart' | 'fast';
+  vision: boolean;
+  priority: number;
+  inputUsd: number;
+  outputUsd: number;
+  cachedUsd: number;
+  unitUsd: number;
+}
+
+export class AiError extends Error {
+  readonly code: 'ai_failed' | 'ai_refused';
+  constructor(code: 'ai_failed' | 'ai_refused', message: string = code) {
+    super(message);
+    this.code = code;
+  }
+}

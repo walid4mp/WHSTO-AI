@@ -1,0 +1,145 @@
+import { z } from 'zod';
+
+const isTimezone = (tz: string) => {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export const LOCALES = ['ar', 'en', 'fr'] as const;
+export const localeSchema = z.enum(LOCALES);
+export const timezoneSchema = z.string().max(64).refine(isTimezone, 'invalid timezone');
+const isoDate = z.iso.datetime({ offset: true });
+const title = z.string().trim().min(1).max(200);
+
+export const PRIORITIES = ['low', 'medium', 'high'] as const;
+export const TASK_STATUSES = ['todo', 'in_progress', 'done'] as const;
+export const RECURRENCES = ['none', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly'] as const;
+
+export const profileUpdateSchema = z.strictObject({
+  display_name: z.string().trim().max(80),
+  locale: localeSchema,
+  theme: z.enum(['dark', 'light', 'system']),
+  timezone: timezoneSchema,
+  memory_enabled: z.boolean(),
+  notifications_enabled: z.boolean(),
+}).partial();
+
+export const taskCreateSchema = z.strictObject({
+  title,
+  notes: z.string().max(4000).default(''),
+  due_at: isoDate.nullable().default(null),
+  priority: z.enum(PRIORITIES).default('medium'),
+});
+export const taskUpdateSchema = z.strictObject({
+  title,
+  notes: z.string().max(4000),
+  due_at: isoDate.nullable(),
+  priority: z.enum(PRIORITIES),
+  status: z.enum(TASK_STATUSES),
+}).partial();
+
+export const reminderCreateSchema = z.strictObject({
+  title,
+  remind_at: isoDate,
+  timezone: timezoneSchema,
+  recurrence: z.enum(RECURRENCES).default('none'),
+  task_id: z.uuid().nullable().default(null),
+});
+export const reminderUpdateSchema = z.strictObject({
+  title,
+  remind_at: isoDate,
+  timezone: timezoneSchema,
+  recurrence: z.enum(RECURRENCES),
+  status: z.enum(['active', 'paused']),
+}).partial();
+
+export const memorySchema = z.strictObject({ content: z.string().trim().min(1).max(500) });
+
+export const documentCreateSchema = z.strictObject({
+  tool: z.string().max(40).default('draft'),
+  title: z.string().trim().max(200).default(''),
+  content: z.string().min(1).max(100_000),
+});
+export const documentUpdateSchema = z.strictObject({
+  title: z.string().trim().max(200),
+  content: z.string().min(1).max(100_000),
+}).partial();
+
+export const chatRequestSchema = z.strictObject({
+  /** Chosen by the client and used as the message id, so a retried request cannot post twice. */
+  request_id: z.uuid(),
+  conversation_id: z.uuid().nullable().default(null),
+  content: z.string().trim().max(32_000).default(''),
+  attachment_ids: z.array(z.uuid()).max(8).default([]),
+  regenerate: z.boolean().default(false),
+  search: z.boolean().default(false),
+  voice: z.boolean().default(false),
+  timezone: timezoneSchema.default('UTC'),
+  locale: localeSchema.default('en'),
+}).refine((r) => (r.regenerate ? r.conversation_id !== null : r.content.length > 0 || r.attachment_ids.length > 0), 'empty message');
+
+/** What the assistant may propose. Nothing here runs until the user approves it. */
+export const actionPayloads = {
+  create_task: z.strictObject({
+    title,
+    notes: z.string().max(4000).default(''),
+    due_at: isoDate.nullable().default(null),
+    priority: z.enum(PRIORITIES).default('medium'),
+  }),
+  create_reminder: z.strictObject({
+    title,
+    remind_at: isoDate,
+    timezone: timezoneSchema,
+    recurrence: z.enum(RECURRENCES).default('none'),
+  }),
+  save_memory: memorySchema,
+  draft_message: z.strictObject({
+    recipient: z.string().trim().max(200).default(''),
+    subject: z.string().trim().max(200).default(''),
+    body: z.string().trim().min(1).max(20_000),
+  }),
+} as const;
+export type ActionType = keyof typeof actionPayloads;
+export const ACTION_TYPES = Object.keys(actionPayloads) as ActionType[];
+
+export const decisionSchema = z.strictObject({
+  decision: z.enum(['approved', 'rejected']),
+  payload_hash: z.string().length(64),
+});
+
+export const STUDIO_TOOLS = [
+  'article', 'email', 'post', 'product', 'summary', 'rewrite',
+  'proofread', 'translate', 'report', 'plan', 'ideas', 'creative',
+] as const;
+export type StudioTool = (typeof STUDIO_TOOLS)[number];
+export const TONES = ['neutral', 'formal', 'friendly', 'persuasive'] as const;
+export const LENGTHS = ['short', 'medium', 'long'] as const;
+/** Tools that work on supplied text rather than writing from a brief. */
+export const STUDIO_TEXT_TOOLS: readonly StudioTool[] = ['summary', 'rewrite', 'proofread', 'translate'];
+
+export const studioRequestSchema = z.strictObject({
+  tool: z.enum(STUDIO_TOOLS),
+  input: z.string().trim().min(1).max(40_000),
+  audience: z.string().trim().max(200).default(''),
+  tone: z.enum(TONES).default('neutral'),
+  length: z.enum(LENGTHS).default('medium'),
+  language: localeSchema,
+});
+
+export const searchRequestSchema = z.strictObject({ query: z.string().trim().min(2).max(400), locale: localeSchema });
+export const speakRequestSchema = z.strictObject({ text: z.string().trim().min(1).max(4000) });
+export const pushTokenSchema = z.strictObject({
+  token: z.string().regex(/^Expo(nent)?PushToken\[[\w-]+\]$/),
+  platform: z.enum(['ios', 'android']),
+});
+
+export const MAX_FILE_BYTES = 20 * 1024 * 1024;
+/** Vision models reject larger images; clients resize before uploading. */
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
+export const FILE_ACCEPT = '.pdf,.docx,.xlsx,.csv,.txt,.md,.png,.jpg,.jpeg,.webp,.gif';
+export const IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif';

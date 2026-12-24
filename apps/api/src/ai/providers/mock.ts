@@ -1,0 +1,69 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+import type { ProviderAdapter } from '../types.ts';
+
+/**
+ * Simulator for development and tests. It never pretends to be a model: every answer says it is
+ * simulated, and the API reports `mock: true` so the apps show a banner.
+ * Keywords in the last user message trigger specific behaviour: "task", "remind", "remember",
+ * "draft", "search", "slow", "fail".
+ */
+export function createMock(): ProviderAdapter {
+  return {
+    id: 'mock',
+    nativePdf: true,
+
+    async *streamText(_model, request, usage) {
+      const last = request.messages.at(-1)!;
+      const text = last.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
+      const asked = text.toLowerCase();
+      usage.input += Math.ceil((request.system.length + text.length) / 4);
+      if (asked.includes('simulate-fail')) throw new Error('Simulated provider failure');
+
+      if (request.jsonSchema) {
+        yield { type: 'text', text: JSON.stringify({ items: [{ kind: 'task', title: 'Simulated task', notes: '', when: null, priority: 'medium' }] }) };
+        return;
+      }
+
+      const has = (name: string) => request.tools?.some((t) => t.name === name);
+      const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+      const calls: [string, unknown][] = [];
+      if (/task|مهمة|tâche/.test(asked) && has('create_task')) calls.push(['create_task', { title: 'Simulated task', due: `${tomorrow}T10:00`, priority: 'high' }]);
+      if (/remind|ذكّرني|ذكرني|rappel/.test(asked) && has('create_reminder')) calls.push(['create_reminder', { title: 'Simulated reminder', when: `${tomorrow}T09:00` }]);
+      if (/remember|تذكّر أن/.test(asked) && has('save_memory')) calls.push(['save_memory', { content: 'Prefers short answers' }]);
+      if (/draft|مسودة/.test(asked) && has('draft_message')) calls.push(['draft_message', { recipient: 'Sam', subject: 'Hello', body: 'Simulated draft.' }]);
+      if (has('web_search')) calls.push(['web_search', { query: text.slice(-100) }]);
+      for (const [name, input] of calls) {
+        yield { type: 'tool', name };
+        await request.onTool?.(name, input);
+      }
+
+      const images = last.parts.filter((p) => p.type === 'image').length;
+      const answer = [
+        '**Simulated answer.** No AI model was called.',
+        images ? `Images received: ${images}.` : '',
+        `You wrote:\n\n> ${text.slice(-240).replace(/\n+/g, '\n> ')}`,
+        '| Feature | Status |\n| --- | --- |\n| Tables | shown |\n| Math | $E = mc^2$ |',
+        '```ts\nconst answer: number = 42;\n```',
+      ].filter(Boolean).join('\n\n');
+      for (const piece of answer.match(/[\s\S]{1,12}/g) ?? []) {
+        request.signal.throwIfAborted();
+        await sleep(asked.includes('slow') ? 120 : 6, undefined, { signal: request.signal });
+        usage.output += 3;
+        yield { type: 'text', text: piece };
+      }
+    },
+
+    async transcribe() {
+      return 'Simulated transcription';
+    },
+
+    async search(_model, query) {
+      return {
+        hits: [
+          { title: `Simulated result for ${query.slice(0, 60)}`, url: 'https://example.com/one', snippet: 'Simulated snippet.', published_at: '2026-01-15' },
+          { title: 'Second simulated result', url: 'https://example.org/two', snippet: 'Another simulated snippet.', published_at: null },
+        ],
+      };
+    },
+  };
+}

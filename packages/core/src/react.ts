@@ -1,0 +1,383 @@
+import {
+  keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient,
+  type InfiniteData, type QueryClient, type UseQueryResult,
+} from '@tanstack/react-query';
+import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { Api } from './api.ts';
+import { ApiError } from './api.ts';
+import { uuid } from './format.ts';
+import type {
+  ActionLog, ActionProposal, AppNotification, Attachment, Capabilities, Conversation, Doc, Locale, Memory, Message,
+  Page, Profile, Reminder, Session, Source, StreamEvent, Task, Usage,
+} from './types.ts';
+
+const ApiContext = createContext<Api | null>(null);
+export function ApiProvider({ api, children }: { api: Api; children: ReactNode }) {
+  return createElement(ApiContext.Provider, { value: api }, children);
+}
+export function useApi(): Api {
+  const api = useContext(ApiContext);
+  if (!api) throw new Error('ApiProvider is missing');
+  return api;
+}
+
+export const queryDefaults = {
+  staleTime: 20_000,
+  retry: (count: number, error: unknown) =>
+    count < 2 && !(error instanceof ApiError && error.status >= 400 && error.status < 500),
+};
+
+// ───────── Reads ─────────
+const read = <T>(key: string, path: string, options: { refetchInterval?: number } = {}) =>
+  function useRead(): UseQueryResult<T> {
+    const api = useApi();
+    return useQuery({ queryKey: [key], queryFn: ({ signal }) => api.get<T>(path, signal), ...options });
+  };
+export const useCapabilities = read<Capabilities>('capabilities', '/v1/capabilities');
+export const useProfile = read<Profile>('profile', '/v1/me');
+export const useSessions = read<Session[]>('sessions', '/v1/me/sessions');
+export const useMemories = read<Memory[]>('memories', '/v1/memories');
+export const useTasks = read<Task[]>('tasks', '/v1/tasks');
+export const useReminders = read<Reminder[]>('reminders', '/v1/reminders');
+export const useDocuments = read<Doc[]>('documents', '/v1/documents');
+export const useUsage = read<Usage>('usage', '/v1/usage');
+export const useNotifications = read<AppNotification[]>('notifications', '/v1/notifications', { refetchInterval: 45_000 });
+
+function usePaged<T>(key: readonly unknown[], path: string) {
+  const api = useApi();
+  const query = useInfiniteQuery({
+    queryKey: key,
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam, signal }) =>
+      api.get<Page<T>>(path + (pageParam ? `${path.includes('?') ? '&' : '?'}before=${encodeURIComponent(pageParam)}` : ''), signal),
+    getNextPageParam: (last) => last.next,
+    placeholderData: keepPreviousData,
+  });
+  return { ...query, items: (query.data as InfiniteData<Page<T>> | undefined)?.pages.flatMap((p) => p.items) ?? [] };
+}
+export const useConversations = (search = '') =>
+  usePaged<Conversation>(['conversations', search], `/v1/conversations${search ? `?q=${encodeURIComponent(search)}` : ''}`);
+export const useFiles = () => usePaged<Attachment>(['files'], '/v1/files');
+export const useActions = (status: 'pending' | 'decided') => usePaged<ActionProposal>(['actions', status], `/v1/actions?status=${status}`);
+export function useActionLogs(id: string, enabled: boolean) {
+  const api = useApi();
+  return useQuery({ queryKey: ['action-logs', id], enabled, queryFn: () => api.get<ActionLog[]>(`/v1/actions/${id}/logs`) });
+}
+
+// ───────── Writes ─────────
+/** One mutation hook for every endpoint: performs the call, then refreshes the lists it affects. */
+export function useSend<TVars, TResult = unknown>(call: (api: Api, vars: TVars) => Promise<TResult>, refresh: string[]) {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: TVars) => call(api, vars),
+    onSuccess: () => Promise.all(refresh.map((key) => client.invalidateQueries({ queryKey: [key] }))),
+  });
+}
+type Patch<T> = { id: string } & Partial<T>;
+const patch = <T>(path: string) => (api: Api, { id, ...body }: Patch<T>) => api.patch<T>(`${path}/${id}`, body);
+
+export const useSaveTask = () =>
+  useSend((api, { id, ...body }: Partial<Task> & { title?: string }) =>
+    id ? api.patch<Task>(`/v1/tasks/${id}`, body) : api.post<Task>('/v1/tasks', body), ['tasks']);
+export const useSaveReminder = () =>
+  useSend((api, { id, ...body }: Partial<Reminder>) =>
+    id ? api.patch<Reminder>(`/v1/reminders/${id}`, body) : api.post<Reminder>('/v1/reminders', body), ['reminders']);
+export const useSaveMemory = () =>
+  useSend((api, { id, content }: { id?: string; content: string }) =>
+    id ? api.patch<Memory>(`/v1/memories/${id}`, { content }) : api.post<Memory>('/v1/memories', { content }), ['memories']);
+export const useSaveDocument = () =>
+  useSend((api, { id, ...body }: Partial<Doc>) =>
+    id ? api.patch<Doc>(`/v1/documents/${id}`, body) : api.post<Doc>('/v1/documents', body), ['documents']);
+export const useRenameConversation = () => useSend(patch<Conversation>('/v1/conversations'), ['conversations']);
+export const useClearMemories = () => useSend((api, _: void) => api.del('/v1/memories'), ['memories']);
+export const useReadNotifications = () => useSend((api, _: void) => api.post('/v1/notifications/read'), ['notifications']);
+
+const RESOURCES = {
+  tasks: ['tasks', 'reminders'], reminders: ['reminders'], memories: ['memories'], documents: ['documents'],
+  conversations: ['conversations', 'actions'], files: ['files'], 'me/sessions': ['sessions'],
+} as const;
+export const useRemove = (resource: keyof typeof RESOURCES) =>
+  useSend((api, id: string) => api.del(`/v1/${resource}/${id}`), [...RESOURCES[resource]]);
+
+export function useUpdateProfile() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Partial<Omit<Profile, 'id' | 'email' | 'avatar_url'>>) => api.patch<Profile>('/v1/me', body),
+    onSuccess: (profile) => client.setQueryData(['profile'], profile),
+  });
+}
+
+/** A file handed to FormData: a File on web, a {uri, name, type} descriptor on React Native. */
+export type Upload = Blob | { uri: string; name: string; type: string };
+export function uploadForm(file: Upload, name?: string): FormData {
+  const form = new FormData();
+  if (typeof Blob !== 'undefined' && file instanceof Blob) form.append('file', file, name ?? (file as File).name ?? 'file');
+  else form.append('file', file as unknown as Blob);
+  return form;
+}
+export const useUploadFile = () =>
+  useSend((api, file: Upload) => api.post<Attachment>('/v1/files', uploadForm(file)), ['files', 'usage']);
+
+const afterDecision = ['actions', 'tasks', 'reminders', 'memories', 'documents', 'action-logs'];
+export const useDecideAction = () =>
+  useSend((api, v: { id: string; decision: 'approved' | 'rejected'; payload_hash: string }) =>
+    api.post<ActionProposal>(`/v1/actions/${v.id}/decision`, { decision: v.decision, payload_hash: v.payload_hash }), afterDecision);
+export const useEditAction = () =>
+  useSend((api, v: { id: string; payload: Record<string, unknown> }) =>
+    api.patch<ActionProposal>(`/v1/actions/${v.id}`, { payload: v.payload }), ['actions', 'action-logs']);
+export const useExtractTasks = () =>
+  useSend((api, v: { from: 'conversations' | 'files'; id: string; timezone: string; locale: Locale }) =>
+    api.post<ActionProposal[]>(`/v1/${v.from}/${v.id}/tasks`, { timezone: v.timezone, locale: v.locale }), ['actions', 'usage']);
+
+// ───────── Streaming ─────────
+/** Joins small deltas so long answers don't re-render the page for every token. */
+function createBatcher(flush: (text: string) => void, delay = 40) {
+  let buffer = '';
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const run = () => {
+    timer = null;
+    if (!buffer) return;
+    const text = buffer;
+    buffer = '';
+    flush(text);
+  };
+  return {
+    push(text: string) {
+      buffer += text;
+      timer ??= setTimeout(run, delay);
+    },
+    flush() {
+      if (timer) clearTimeout(timer);
+      run();
+    },
+  };
+}
+
+export type ChatPhase = 'idle' | 'thinking' | 'searching' | 'proposing' | 'writing';
+export interface SendInput { content: string; attachments?: Attachment[]; search?: boolean; voice?: boolean }
+
+export function useChat(options: {
+  conversationId: string | null;
+  locale: Locale;
+  timezone: string;
+  onCreated?: (id: string) => void;
+}) {
+  const { conversationId, locale, timezone } = options;
+  const api = useApi();
+  const client = useQueryClient();
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [older, setOlder] = useState<string | null>(null);
+  const [title, setTitle] = useState('');
+  const [phase, setPhase] = useState<ChatPhase>('idle');
+  const [loading, setLoading] = useState(conversationId !== null);
+  const [error, setError] = useState<unknown>(null);
+  const activeId = useRef<string | null>(null);
+  const controller = useRef<AbortController | null>(null);
+  const run = useRef(0);
+  const onCreated = useRef(options.onCreated);
+  useEffect(() => {
+    onCreated.current = options.onCreated;
+  });
+
+  const load = useCallback(async (id: string, before: string | null) => {
+    const page = await api.get<Page<Message> & { conversation: Conversation }>(
+      `/v1/conversations/${id}/messages${before ? `?before=${encodeURIComponent(before)}` : ''}`);
+    return page;
+  }, [api]);
+
+  useEffect(() => {
+    if (conversationId === activeId.current) return;
+    // Leaving a conversation does not cancel its answer; the server finishes and saves it.
+    const mine = ++run.current;
+    activeId.current = conversationId;
+    controller.current = null;
+    setMessages([]);
+    setOlder(null);
+    setTitle('');
+    setError(null);
+    setPhase('idle');
+    setLoading(conversationId !== null);
+    if (!conversationId) return;
+    load(conversationId, null).then(
+      (page) => {
+        if (run.current !== mine) return;
+        setMessages([...page.items].reverse());
+        setOlder(page.next);
+        setTitle(page.conversation.title);
+        setLoading(false);
+      },
+      (e: unknown) => {
+        if (run.current !== mine) return;
+        setError(e);
+        setLoading(false);
+      },
+    );
+  }, [conversationId, load]);
+
+  const request = useCallback(async (body: Record<string, unknown>, assistant: Message): Promise<string | null> => {
+    const mine = run.current;
+    const live = () => run.current === mine;
+    const abort = new AbortController();
+    controller.current = abort;
+    let text = '';
+    let assistantId = assistant.id;
+    const update = (change: (m: Message) => Message) => {
+      if (live()) setMessages((list) => list.map((m) => (m.id === assistantId ? change(m) : m)));
+    };
+    const batch = createBatcher((chunk) => update((m) => ({ ...m, content: m.content + chunk })));
+    setError(null);
+    setPhase('thinking');
+
+    const handle = (event: StreamEvent) => {
+      switch (event.type) {
+        case 'start': {
+          const previous = assistantId;
+          assistantId = event.assistant_id;
+          if (!live()) return;
+          setMessages((list) => list.map((m) => (m.id === previous ? { ...m, id: event.assistant_id } : m)));
+          setTitle(event.conversation.title);
+          if (activeId.current !== event.conversation.id) {
+            activeId.current = event.conversation.id;
+            onCreated.current?.(event.conversation.id);
+          }
+          return;
+        }
+        case 'delta':
+          text += event.text;
+          if (live()) setPhase('writing');
+          return batch.push(event.text);
+        case 'tool':
+          if (live()) setPhase(event.name === 'web_search' ? 'searching' : 'proposing');
+          return;
+        case 'sources':
+          return update((m) => ({ ...m, sources: event.sources }));
+        case 'action':
+          return update((m) => ({ ...m, actions: [...m.actions, event.action] }));
+        case 'title':
+          if (live()) setTitle(event.title);
+          return;
+        case 'done':
+          batch.flush();
+          return update((m) => ({ ...m, status: event.status }));
+        case 'error':
+          throw new ApiError(0, event.code);
+      }
+    };
+
+    try {
+      for await (const event of api.stream('/v1/chat', { ...body, locale, timezone }, abort.signal)) handle(event);
+      return text;
+    } catch (e) {
+      batch.flush();
+      if (abort.signal.aborted) update((m) => ({ ...m, status: 'stopped' }));
+      else {
+        const code = e instanceof ApiError ? e.code : 'server_error';
+        update((m) => ({ ...m, status: 'error', error_code: code }));
+      }
+      return null;
+    } finally {
+      batch.flush();
+      if (live()) setPhase('idle');
+      for (const key of ['conversations', 'usage', 'actions', 'files']) void client.invalidateQueries({ queryKey: [key] });
+    }
+  }, [api, client, locale, timezone]);
+
+  const blank = (role: Message['role'], id: string): Message => ({
+    id, role, conversation_id: activeId.current ?? '', content: '', status: role === 'user' ? 'complete' : 'streaming',
+    error_code: null, model: null, provider: null, sources: [], created_at: new Date().toISOString(), attachments: [], actions: [],
+  });
+
+  /** Resolves with the full answer, or null if it was stopped or failed. */
+  const send = useCallback((input: SendInput) => {
+    const id = uuid();
+    const assistant = blank('assistant', uuid());
+    setMessages((list) => [...list, { ...blank('user', id), content: input.content, attachments: input.attachments ?? [] }, assistant]);
+    return request({
+      request_id: id,
+      conversation_id: activeId.current,
+      content: input.content,
+      attachment_ids: (input.attachments ?? []).map((a) => a.id),
+      search: input.search ?? false,
+      voice: input.voice ?? false,
+    }, assistant);
+  }, [request]);
+
+  const regenerate = useCallback(() => {
+    if (!activeId.current) return Promise.resolve(null);
+    const assistant = blank('assistant', uuid());
+    setMessages((list) => {
+      const last = list.at(-1);
+      return [...(last?.role === 'assistant' ? list.slice(0, -1) : list), assistant];
+    });
+    return request({ request_id: uuid(), conversation_id: activeId.current, regenerate: true }, assistant);
+  }, [request]);
+
+  const stop = useCallback(() => controller.current?.abort(), []);
+
+  const loadOlder = useCallback(async () => {
+    const id = activeId.current;
+    if (!id || !older) return;
+    const mine = run.current;
+    const page = await load(id, older);
+    if (run.current !== mine) return;
+    setMessages((list) => [...[...page.items].reverse(), ...list]);
+    setOlder(page.next);
+  }, [load, older]);
+
+  const setAction = useCallback((action: ActionProposal) => {
+    setMessages((list) => list.map((m) =>
+      m.actions.some((a) => a.id === action.id) ? { ...m, actions: m.actions.map((a) => (a.id === action.id ? action : a)) } : m));
+  }, []);
+
+  return {
+    messages, title, setTitle, phase, busy: phase !== 'idle', loading, error,
+    hasOlder: older !== null, loadOlder, send, regenerate, stop, setAction,
+  };
+}
+
+/** Shared by Studio and Search: streams one answer into local state. */
+export function useTextStream(path: string) {
+  const api = useApi();
+  const client = useQueryClient();
+  const [text, setText] = useState('');
+  const [sources, setSources] = useState<Source[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const controller = useRef<AbortController | null>(null);
+  useEffect(() => () => controller.current?.abort(), []);
+
+  const start = useCallback(async (body: unknown) => {
+    controller.current?.abort();
+    const abort = new AbortController();
+    controller.current = abort;
+    const live = () => controller.current === abort;
+    const batch = createBatcher((chunk) => {
+      if (live()) setText((t) => t + chunk);
+    });
+    setText('');
+    setSources(null);
+    setError(null);
+    setBusy(true);
+    try {
+      for await (const event of api.stream(path, body, abort.signal)) {
+        if (event.type === 'delta') batch.push(event.text);
+        else if (event.type === 'sources' && live()) setSources(event.sources);
+        else if (event.type === 'error') throw new ApiError(0, event.code);
+      }
+    } catch (e) {
+      if (!abort.signal.aborted && live()) setError(e);
+    } finally {
+      batch.flush();
+      if (live()) setBusy(false);
+      void client.invalidateQueries({ queryKey: ['usage'] });
+    }
+  }, [api, client, path]);
+
+  const stop = useCallback(() => controller.current?.abort(), []);
+  return { text, setText, sources, busy, error, start, stop };
+}
+
+/** Clears one account's data from memory before another signs in. */
+export const resetCache = (client: QueryClient) => client.clear();

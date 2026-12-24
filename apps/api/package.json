@@ -1,0 +1,37 @@
+{
+  "name": "@whsto/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env --watch src/server.ts",
+    "start": "node --env-file-if-exists=.env src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run test/unit",
+    "test:integration": "vitest run test/integration"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@fastify/cors": "^11.4.3",
+    "@fastify/helmet": "^13.2.1",
+    "@fastify/multipart": "^10.1.10",
+    "@fastify/rate-limit": "^11.3.1",
+    "@supabase/supabase-js": "^2.121.0",
+    "@whsto/core": "*",
+    "exceljs": "^4.4.0",
+    "fastify": "^5.12.10",
+    "fflate": "^0.8.4",
+    "file-type": "^22.4.0",
+    "luxon": "^3.7.2",
+    "mammoth": "^1.13.1",
+    "openai": "^7.82.1",
+    "unpdf": "^3.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/luxon": "^3.7.0",
+    "@types/node": "^22.0.0",
+    "pino": "^10.4.0",
+    "vitest": "^5.1.2"
+  }
+}
