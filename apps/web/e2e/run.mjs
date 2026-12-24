@@ -283,7 +283,7 @@ const tests = {
     await page.goto(`${WEB}/usage`);
     await page.getByText('0 of 60', { exact: true }).waitFor();
     await page.goto(`${WEB}/settings`);
-    await page.getByText('This device').waitFor();
+    await page.getByText('This device', { exact: true }).waitFor();
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download my data' }).click()]);
     assert.equal(download.suggestedFilename(), 'whsto-ai-data.json');
     await page.getByRole('button', { name: 'Delete account' }).click();

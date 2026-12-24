@@ -19,7 +19,7 @@ const Line = Animated.createAnimatedComponent(Path);
 
 /** The horizon fills as the introduction moves on, the same line that later carries the user's day. */
 export default function Welcome() {
-  const { p, t, rtl } = useUi();
+  const { p, t, rtl, mascot } = useUi();
   const screen = useWindowDimensions();
   const width = Math.min(screen.width, 720) - 36;
   const [step, setStep] = useState(0);
@@ -42,7 +42,8 @@ export default function Welcome() {
     <Screen>
       <Wordmark />
       <View style={{ flex: 1, justifyContent: 'center', gap: 24 }}>
-        <MascotView state={ACTS[step]!} height={Math.min(300, screen.height * 0.3)} />
+        {/* It stands inside the arc, so the choices below stay on the screen. */}
+        <View style={{ zIndex: 1, marginBottom: mascot ? -H - 40 : -24 }}><MascotView state={ACTS[step]!} height={Math.min(260, screen.height * 0.28)} /></View>
         <View style={{ transform: [{ scaleX: rtl ? -1 : 1 }], direction: 'ltr' }}>
           <Svg width={width} height={H + 26} viewBox={`-12 -12 ${width} ${H + 26}`}>
             <Path d={arcPath(inner, H)} stroke={p.line} strokeWidth={2} fill="none" strokeLinecap="round" />

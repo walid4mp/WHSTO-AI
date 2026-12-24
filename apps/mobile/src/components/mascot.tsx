@@ -43,9 +43,27 @@ function Film({ films, state, width, height }: { films: Films; state: MascotStat
   );
 }
 
-/** The whole character. Decorative: the text beside it says the same. */
+function useKeyboardOpen() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setOpen(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setOpen(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return open;
+}
+
+/** The whole character. Decorative: the text beside it says the same. Smaller on short screens, and gone while the
+    keyboard is open, so it never pushes a control out of view. */
 export function MascotView({ state, height }: { state: MascotState; height: number }) {
-  return useUi().mascot ? <Animated.View entering={FadeIn.duration(500)} style={{ alignItems: 'center' }}><Film films={WHOLE} state={state} height={height} width={height * 320 / 360} /></Animated.View> : null;
+  const { mascot } = useUi();
+  const typing = useKeyboardOpen();
+  const fits = Math.min(height, (useWindowDimensions().height - 400) / 2);
+  if (!mascot || typing || fits < 80) return null;
+  return <Animated.View entering={FadeIn.duration(500)} style={{ alignItems: 'center' }}><Film films={WHOLE} state={state} height={fits} width={fits * 320 / 360} /></Animated.View>;
 }
 
 /** In the chat's title bar: thinks, writes, reads aloud, and reacts to how the answer ended. */
@@ -110,7 +128,7 @@ function Floating({ place, path, keep }: { place: Place; path: string; keep: (pl
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<MascotState>('idle');
   const [aside, setAside] = useState(false);
-  const [typing, setTyping] = useState(false);
+  const typing = useKeyboardOpen();
   const size = place.small ? 44 : 84;
   const first = insets.top + 8;
   const last = height - insets.bottom - 64 - 12 - size;
@@ -156,14 +174,6 @@ function Floating({ place, path, keep }: { place: Place; path: string; keep: (pl
     };
   }, [path, right, share, home, first, last, size, width, calm, x, y]);
 
-  useEffect(() => {
-    const show = Keyboard.addListener('keyboardDidShow', () => setTyping(true));
-    const hide = Keyboard.addListener('keyboardDidHide', () => setTyping(false));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
   useEffect(() => {
     if (state !== 'idle') return;
     const timer = setTimeout(() => setState('sleep'), SLEEP_AFTER);
