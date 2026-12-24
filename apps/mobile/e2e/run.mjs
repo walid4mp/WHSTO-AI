@@ -196,7 +196,7 @@ try {
   await Promise.all([0, 1, 2].map(async () => {
     for (let next = chosen.shift(); next; next = chosen.shift()) {
       const [name, run] = next;
-      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-US', hasTouch: true });
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-US', hasTouch: true, deviceScaleFactor: shots ? 2 : 1 });
       const page = await context.newPage();
       page.setDefaultTimeout(12_000);
       const problems = [];

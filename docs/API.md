@@ -1,0 +1,69 @@
+# API
+
+Base path `/v1`. Send `Authorization: Bearer <Supabase access token>` on everything except `/health` and `/v1/capabilities`. Request schemas are in `packages/core/src/schemas.ts`, response types in `types.ts`.
+
+Errors look like `{ "error": { "code": "usage_limit", "details": {} } }`. Codes are stable; clients translate them.
+
+| Status | Codes |
+|---|---|
+| 400 | `validation` |
+| 401, 403 | `unauthorized`, `password` |
+| 404, 409, 410 | `not_found`, `duplicate`, `action_changed`, `action_already_decided`, `action_expired` |
+| 413, 415 | `file_size`, `image_size`, `file_type` |
+| 429 | `usage_limit` (daily or monthly), `rate_limited` (too fast) |
+| 502, 503 | `ai_failed`, `ai_refused`, `ai_unavailable`, `budget` |
+
+## Endpoints
+
+| Method and path | Purpose |
+|---|---|
+| `GET /health` | Liveness |
+| `GET /v1/capabilities` | Which AI features are connected; `mock` when simulated |
+| `GET, PATCH, DELETE /me` | Profile; delete needs the password |
+| `POST, DELETE /me/avatar` | Photo, 5 MB |
+| `GET /me/sessions`, `DELETE /me/sessions/:id` | Signed-in devices |
+| `GET /me/export` | Everything stored about the user, as JSON |
+| `GET /conversations?q=&before=` | List or search |
+| `GET /conversations/:id/messages?before=` | Messages, newest page first |
+| `PATCH, DELETE /conversations/:id` | Rename, delete |
+| `POST /conversations/:id/tasks` | Propose tasks and dates found in a chat |
+| `POST /chat` | Send or regenerate; event stream |
+| `GET, POST /files`, `DELETE /files/:id` | List, upload one file as multipart `file`, delete |
+| `GET /files/:id/url` | Short-lived link |
+| `POST /files/:id/tasks` | Propose tasks found in a file |
+| `GET, POST /{tasks,reminders,memories,documents}` | List, create |
+| `PATCH, DELETE /{…}/:id` | Change, delete |
+| `DELETE /memories` | Clear all |
+| `GET /actions?status=pending\|decided`, `PATCH /actions/:id` | List, edit |
+| `POST /actions/:id/decision` | `{ decision, payload_hash }` |
+| `GET /actions/:id/logs` | Audit log |
+| `POST /studio`, `POST /search` | Event streams |
+| `POST /voice/transcribe` | Multipart `audio`, 10 MB |
+| `POST /voice/speak` | Audio for up to 4,000 characters |
+| `GET /notifications`, `POST /notifications/read` | In-app notices |
+| `POST, DELETE /push-tokens` | Register or forget a phone |
+| `GET /usage` | Limits, use and reset times |
+
+A multipart upload may send a text field `name` before the file. It replaces the file name, for clients that cannot send one in the header.
+
+Lists return `{ items, next }`. Pass `next` as `before` to get the following page; `null` means the end.
+
+## Event streams
+
+Each event is `data: <json>` with a `type`:
+
+| Type | Meaning |
+|---|---|
+| `start` | Conversation and message ids (chat only) |
+| `delta` | More answer text |
+| `tool` | The model started using a tool, by name |
+| `sources` | The full source list so far |
+| `action` | A proposal to show |
+| `title` | The conversation's new title |
+| `done`, `error` | The end, with status or code |
+
+The complete union is `StreamEvent` in `types.ts`. Closing the connection stops the model.
+
+## Limits
+
+600 requests a minute per address; 20 a minute per user on AI routes; 5 in 5 minutes on export and account deletion.
