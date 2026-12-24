@@ -354,8 +354,29 @@
   .link-button:hover { text-decoration: underline; }
   .welcome { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; min-block-size: 100dvh; overflow: hidden; }
   .welcome > header { display: flex; justify-content: space-between; align-items: center; padding: 20px 28px; }
+  .mascot { position: relative; }
+  .mascot canvas, .mascot .mascot-image { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; pointer-events: none; animation: fade 500ms ease-out; }
+  .mascot-welcome { inline-size: min(420px, 90vw); block-size: clamp(180px, 36dvh, 400px); }
+  .mascot-voice { z-index: 1; inline-size: min(360px, 90vw); block-size: clamp(160px, 30dvh, 300px); margin-block-end: calc(min(560px, 100vw - 36px) * -0.3); }
+  .mascot-chat { inline-size: min(300px, 80vw); block-size: clamp(150px, 32dvh, 280px); }
+  .mascot-head { flex: none; }
+  .mascot-head .mascot { inline-size: 52px; block-size: 52px; }
+  .chat-empty { display: grid; justify-items: center; }
+  .chat-empty .empty { padding-block: 8px; }
+  .chat-empty .empty svg { display: none; }
+  .assistant { position: fixed; z-index: 9; inline-size: 84px; block-size: 84px; padding: 0; border: 0; border-radius: 50%; background: radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--violet) 34%, transparent), transparent 70%); cursor: grab; touch-action: none; transition: left var(--motion-slow) cubic-bezier(0.22, 1, 0.36, 1), top var(--motion-slow) cubic-bezier(0.22, 1, 0.36, 1), translate var(--motion-base), opacity var(--motion-base); }
+  .assistant .mascot { position: absolute; inset: 0; }
+  .assistant[data-dragging] { cursor: grabbing; transition: none; }
+  .assistant[data-tucked] { opacity: 0.55; }
+  .assistant-small { inline-size: 44px; block-size: 44px; overflow: hidden; background: var(--raised); box-shadow: var(--shadow); }
+  .assistant-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+  .assistant-cards a { display: grid; justify-items: center; gap: 8px; padding: 16px 8px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--violet) 12%, transparent); color: var(--text); text-align: center; text-decoration: none; transition: background var(--motion-fast); }
+  .assistant-cards a:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--violet) 28%, transparent); }
+  .assistant-cards svg { color: var(--violet); }
+  .assistant-hello { display: flex; align-items: center; gap: 12px; }
+  .assistant-hello .mascot { flex: none; inline-size: 96px; block-size: 96px; }
   .welcome-stage { align-self: center; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; justify-items: center; text-align: center; padding: 0 24px; }
-  .welcome-arc { inline-size: min(1100px, 100%); overflow: visible; }
+  .welcome-arc { inline-size: min(640px, 100%); overflow: visible; }
   .welcome-arc .arc-rest { fill: none; }
   .welcome-arc path { fill: none; stroke-linecap: round; }
   .welcome-arc .lit { stroke: var(--violet); stroke-width: 3; stroke-dasharray: 1; transition: stroke-dashoffset 800ms cubic-bezier(0.22, 1, 0.36, 1); }

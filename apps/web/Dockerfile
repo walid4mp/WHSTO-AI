@@ -8,8 +8,10 @@ COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY apps/mobile/package.json apps/mobile/
 COPY packages/core/package.json packages/core/
-RUN npm ci --workspace @whsto/web --workspace @whsto/core --include-workspace-root
+COPY packages/mascot/package.json packages/mascot/
+RUN npm ci --workspace @whsto/web --workspace @whsto/core --workspace @whsto/mascot --include-workspace-root
 COPY packages/core packages/core
+COPY packages/mascot packages/mascot
 COPY apps/web apps/web
 ARG NEXT_PUBLIC_SUPABASE_URL
 ARG NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY

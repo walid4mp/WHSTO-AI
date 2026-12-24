@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import {
   createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode,
 } from 'react';
@@ -10,9 +10,11 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
+import { react } from '@whsto/mascot/states';
 import { errorKey, radius, space, type as size, type Palette } from '@whsto/core';
 import { useUi } from '@/lib/preferences';
 import { ChevronLeft, ChevronRight, CircleAlert, CircleCheck, X } from './icons';
+import { FocusedScreen, scrolling, Solid, Tap } from './tap';
 
 export type Icon = ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
 export type Weight = 400 | 500 | 600;
@@ -46,7 +48,7 @@ export function Btn({ title, onPress, variant = 'quiet', icon: Icon, busy, disab
   const color = variant === 'primary' ? 'onAccent' : variant === 'danger' ? 'danger' : variant === 'plain' ? 'muted' : 'text';
   const off = disabled || busy;
   return (
-    <Pressable
+    <Tap
       onPress={onPress} disabled={off} accessibilityRole="button" accessibilityLabel={title} aria-disabled={off ?? false} aria-busy={busy ?? false}
       style={({ pressed }) => [{
         minHeight: 46, paddingHorizontal: 18, paddingVertical: 8, borderRadius: radius.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm,
@@ -56,7 +58,7 @@ export function Btn({ title, onPress, variant = 'quiet', icon: Icon, busy, disab
     >
       {busy ? <ActivityIndicator size="small" color={p[color]} /> : Icon ? <Icon size={18} color={p[color]} /> : null}
       <Txt w={variant === 'primary' ? 600 : 500} c={color}>{title}</Txt>
-    </Pressable>
+    </Tap>
   );
 }
 export function IconBtn({ label, icon: Icon, onPress, color = 'muted', solid, on, disabled, size: points = 21 }: {
@@ -64,7 +66,7 @@ export function IconBtn({ label, icon: Icon, onPress, color = 'muted', solid, on
 }) {
   const { p } = useUi();
   return (
-    <Pressable
+    <Tap
       onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} aria-disabled={disabled ?? false} {...(on === undefined ? {} : { 'aria-pressed': on, 'aria-selected': on })} hitSlop={4}
       style={({ pressed }) => ({
         width: 42, height: 42, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.45 : pressed ? 0.7 : 1,
@@ -72,11 +74,11 @@ export function IconBtn({ label, icon: Icon, onPress, color = 'muted', solid, on
       })}
     >
       <Icon size={points} color={solid ? p.onAccent : on ? p.blue : p[color]} />
-    </Pressable>
+    </Tap>
   );
 }
 export function LinkText({ title, onPress }: { title: string; onPress: () => void }) {
-  return <Pressable accessibilityRole="link" onPress={onPress} hitSlop={8} style={{ alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' }}><Txt c="blue">{title}</Txt></Pressable>;
+  return <Tap accessibilityRole="link" onPress={onPress} hitSlop={8} style={{ alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' }}><Txt c="blue">{title}</Txt></Tap>;
 }
 
 /** An empty field follows the interface; after that, what is typed decides. */
@@ -87,7 +89,7 @@ export function Input({ label, hint, error, style, ...rest }: TextInputProps & {
   const [focused, setFocused] = useState(false);
   const ltr = rest.secureTextEntry !== undefined || rest.keyboardType === 'email-address';
   return (
-    <View style={{ gap: 6 }}>
+    <Solid style={{ gap: 6 }}>
       {label ? <Txt w={500}>{label}</Txt> : null}
       <TextInput
         accessibilityLabel={label ?? rest.placeholder} placeholderTextColor={p.muted} selectionColor={p.violet} {...rest}
@@ -99,16 +101,16 @@ export function Input({ label, hint, error, style, ...rest }: TextInputProps & {
         }, style]}
       />
       {error ?? hint ? <Txt v="caption" c={error ? 'danger' : 'muted'} accessibilityLiveRegion={error ? 'polite' : 'none'}>{(error ?? hint)!}</Txt> : null}
-    </View>
+    </Solid>
   );
 }
 export function Toggle({ label, value, onChange, disabled }: { label: string; value: boolean; onChange: (value: boolean) => void; disabled?: boolean }) {
   const { p } = useUi();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.lg, minHeight: 48 }}>
+    <Solid style={{ flexDirection: 'row', alignItems: 'center', gap: space.lg, minHeight: 48 }}>
       <Txt style={{ flex: 1 }}>{label}</Txt>
       <Switch accessibilityLabel={label} value={value} onValueChange={onChange} disabled={disabled ?? false} trackColor={{ true: p.violet, false: p.line }} thumbColor="#fff" />
-    </View>
+    </Solid>
   );
 }
 /** One choice out of a few; replaces drop-downs, which phones handle poorly. */
@@ -123,10 +125,10 @@ export function Choice<T extends string>({ label, value, options, onChange }: {
         {options.map((o) => {
           const on = o.value === value;
           return (
-            <Pressable key={o.value} accessibilityRole="radio" aria-checked={on} onPress={() => onChange(o.value)}
+            <Tap key={o.value} accessibilityRole="radio" aria-checked={on} onPress={() => onChange(o.value)}
               style={{ minHeight: 40, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 9, backgroundColor: on ? p.bg : 'transparent' }}>
               <Txt w={on ? 500 : 400} c={on ? 'text' : 'muted'} style={{ fontSize: 15 }}>{o.label}</Txt>
-            </Pressable>
+            </Tap>
           );
         })}
       </View>
@@ -136,10 +138,10 @@ export function Choice<T extends string>({ label, value, options, onChange }: {
 export function Chip({ title, icon: Icon, onPress, disabled }: { title: string; icon?: Icon; onPress: () => void; disabled?: boolean }) {
   const { p } = useUi();
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled}
+    <Tap accessibilityRole="button" onPress={onPress} disabled={disabled}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 1, borderColor: pressed ? p.violet : p.line, opacity: disabled ? 0.5 : 1 })}>
       {Icon ? <Icon size={17} color={p.violet} /> : null}<Txt style={{ fontSize: 15 }}>{title}</Txt>
-    </Pressable>
+    </Tap>
   );
 }
 export const Row = ({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) =>
@@ -153,7 +155,7 @@ export function Item({ children, last, onPress, label }: { children: ReactNode; 
   const { p } = useUi();
   const style: ViewStyle = { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 12, minHeight: 56, borderBottomWidth: last ? 0 : 1, borderBottomColor: p.line };
   return onPress
-    ? <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [style, { opacity: pressed ? 0.7 : 1 }]}>{children}</Pressable>
+    ? <Tap accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [style, { opacity: pressed ? 0.7 : 1 }]}>{children}</Tap>
     : <View style={style}>{children}</View>;
 }
 export function Forward() {
@@ -192,11 +194,13 @@ export function Screen({ title, body, back, actions, scroll = true, children }: 
   const frame = { flex: 1, backgroundColor: p.bg };
   const pad = { paddingTop: insets.top + 8, paddingStart: 18 + insets.left, paddingEnd: 18 + insets.right };
   return (
+    <FocusedScreen value={useIsFocused()}>
     <KeyboardAvoidingView behavior="padding" enabled={Platform.OS !== 'web'} style={frame}>
       {scroll ? (
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[pad, { flexGrow: 1, gap: 22, paddingBottom: insets.bottom + 32, width: '100%', maxWidth: 760, alignSelf: 'center' }]}>{head}{children}</ScrollView>
+        <ScrollView {...scrolling} keyboardShouldPersistTaps="handled" contentContainerStyle={[pad, { flexGrow: 1, gap: 22, paddingBottom: insets.bottom + 32, width: '100%', maxWidth: 760, alignSelf: 'center' }]}>{head}{children}</ScrollView>
       ) : <View style={[pad, { flex: 1, gap: 14 }]}>{head}{children}</View>}
     </KeyboardAvoidingView>
+    </FocusedScreen>
   );
 }
 
@@ -317,6 +321,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<ToastState | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const show = useCallback((text: string, ok: boolean) => {
+    react(ok ? 'thumbsUp' : 'sad');
     if (timer.current) clearTimeout(timer.current);
     setToast({ text, ok });
     if (Platform.OS !== 'web') void Haptics.notificationAsync(ok ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error);

@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
 import { useEffect, useState, type RefObject } from 'react';
-import { Animated, Easing, Pressable, View } from 'react-native';
+import { Animated, Easing, View } from 'react-native';
 import Reanimated, { useAnimatedProps, useFrameCallback, useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import Svg, { Circle, ClipPath, Defs, G, Path, Rect } from 'react-native-svg';
 import { arcPath, arcPoint, dayDifference, dayFraction, formatTime, type Reminder, type Task } from '@whsto/core';
 import { useUi } from '@/lib/preferences';
 import { Txt } from './ui';
+import { Tap } from './tap';
 
 const HEIGHT = 84;
 const TOP = 34;
@@ -52,10 +53,10 @@ export function DayArc({ tasks, reminders }: { tasks: Task[]; reminders: Reminde
             {items.map((item) => {
               const at = place(dayFraction(item.at));
               return (
-                <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`${formatTime(item.at, locale)} ${item.title}`} onPress={() => router.push(item.href)}
+                <Tap key={item.id} accessibilityRole="button" accessibilityLabel={`${formatTime(item.at, locale)} ${item.title}`} onPress={() => router.push(item.href)}
                   style={{ position: 'absolute', left: at.x - 18, top: at.y - 18, width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}>
                   <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: item.at < now ? p.muted : p.blue, borderWidth: 3, borderColor: p.bg }} />
-                </Pressable>
+                </Tap>
               );
             })}
             <View pointerEvents="none" style={{ position: 'absolute', left: Math.min(Math.max(dot.x - 45, 0), width - 90), top: dot.y - 44, width: 90, alignItems: 'center' }}><Txt w={600} c="gold" style={{ fontSize: 15 }}>{formatTime(now, locale)}</Txt></View>

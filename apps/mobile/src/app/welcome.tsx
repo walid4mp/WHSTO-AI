@@ -7,9 +7,11 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { arcPath, type MessageKey } from '@whsto/core';
 import { LanguageChoice } from '@/components/auth';
 import { Wordmark } from '@/components/brand';
+import { MascotView } from '@/components/mascot';
 import { Btn, Screen, Txt } from '@/components/ui';
 import { useUi } from '@/lib/preferences';
 
+const ACTS = ['wave', 'present', 'listen', 'think', 'excited'] as const;
 const STEPS = 5;
 const H = 130;
 const Dot = Animated.createAnimatedComponent(Circle);
@@ -18,7 +20,8 @@ const Line = Animated.createAnimatedComponent(Path);
 /** The horizon fills as the introduction moves on, the same line that later carries the user's day. */
 export default function Welcome() {
   const { p, t, rtl } = useUi();
-  const width = Math.min(useWindowDimensions().width, 720) - 36;
+  const screen = useWindowDimensions();
+  const width = Math.min(screen.width, 720) - 36;
   const [step, setStep] = useState(0);
   const last = step === STEPS - 1;
   const progress = useDerivedValue(() => withTiming((step + 0.5) / STEPS, { duration: 700 }), [step]);
@@ -38,7 +41,8 @@ export default function Welcome() {
   return (
     <Screen>
       <Wordmark />
-      <View style={{ flex: 1, justifyContent: 'center', gap: 30 }}>
+      <View style={{ flex: 1, justifyContent: 'center', gap: 24 }}>
+        <MascotView state={ACTS[step]!} height={Math.min(300, screen.height * 0.3)} />
         <View style={{ transform: [{ scaleX: rtl ? -1 : 1 }], direction: 'ltr' }}>
           <Svg width={width} height={H + 26} viewBox={`-12 -12 ${width} ${H + 26}`}>
             <Path d={arcPath(inner, H)} stroke={p.line} strokeWidth={2} fill="none" strokeLinecap="round" />

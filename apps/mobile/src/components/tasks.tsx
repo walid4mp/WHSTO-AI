@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import {
   errorKey, formatMoment, PRIORITIES, RECURRENCES, TASK_STATUSES, type Priority, type Recurrence, type Reminder, type Task, type TaskStatus,
 } from '@whsto/core';
@@ -8,6 +8,7 @@ import { timezone, useUi } from '@/lib/preferences';
 import { DateField } from './date-field';
 import { Check, Trash2 } from './icons';
 import { Btn, Choice, Confirm, Input, Item, Row, Sheet, SheetActions, Txt, useToast } from './ui';
+import { Tap } from './tap';
 
 export function TaskList({ tasks }: { tasks: Task[] }) {
   const { p, t, locale } = useUi();
@@ -23,19 +24,19 @@ export function TaskList({ tasks }: { tasks: Task[] }) {
         const late = !done && task.due_at !== null && new Date(task.due_at).getTime() < openedAt;
         return (
           <Item key={task.id} last={i === tasks.length - 1}>
-            <Pressable accessibilityRole="checkbox" aria-checked={done} accessibilityLabel={t(done ? 'tasks.reopen' : 'tasks.complete', { title: task.title })} hitSlop={11}
+            <Tap accessibilityRole="checkbox" aria-checked={done} accessibilityLabel={t(done ? 'tasks.reopen' : 'tasks.complete', { title: task.title })} hitSlop={11}
               onPress={() => save.mutate({ id: task.id, status: done ? 'todo' : 'done' }, { onError: toast.error })}
               style={{ width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: done ? p.success : p.muted, backgroundColor: done ? p.success : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
               {done ? <Check size={15} strokeWidth={3} color={p.bg} /> : null}
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={task.title} onPress={() => setEditing(task)} style={{ flex: 1, minHeight: 40, justifyContent: 'center' }}>
+            </Tap>
+            <Tap accessibilityRole="button" accessibilityLabel={task.title} onPress={() => setEditing(task)} style={{ flex: 1, minHeight: 40, justifyContent: 'center' }}>
               <Txt w={500} c={done ? 'muted' : 'text'} style={done ? { textDecorationLine: 'line-through' } : null}>{task.title}</Txt>
               <Row style={{ columnGap: 14, rowGap: 0 }}>
                 {task.due_at ? <Txt v="caption" c={late ? 'danger' : 'muted'}>{formatMoment(task.due_at, locale)}</Txt> : null}
                 {task.priority !== 'medium' ? <Txt v="caption" c={task.priority === 'high' ? 'danger' : 'muted'}>{`${t('tasks.priority')}: ${t(`priority.${task.priority}`)}`}</Txt> : null}
                 {task.status === 'in_progress' ? <Txt v="caption" c="muted">{t('status.in_progress')}</Txt> : null}
               </Row>
-            </Pressable>
+            </Tap>
           </Item>
         );
       })}

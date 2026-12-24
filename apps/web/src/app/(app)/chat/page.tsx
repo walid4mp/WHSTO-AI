@@ -6,6 +6,7 @@ import type { Message } from '@whsto/core';
 import { useApi, useCapabilities, useChat } from '@whsto/core/react';
 import { ChatMenu } from '@/components/chat-actions';
 import { Composer } from '@/components/composer';
+import { ChatMascot, MascotStage } from '@/components/mascot';
 import { AssistantMessage, UserMessage } from '@/components/message';
 import { Button, Empty, ErrorState, IconButton, Skeleton, useToast } from '@/components/ui';
 import { pageUrl } from '@/lib/base';
@@ -66,6 +67,7 @@ export default function ChatPage() {
   return (
     <div className="chat">
       <header className="chat-head">
+        {chat.messages.length ? <ChatMascot busy={chat.busy} writing={chat.busy && last?.role === 'assistant' && last.content !== ''} reading={speaking} failed={last?.status === 'error'} /> : null}
         <h1 className="grow truncate" dir="auto">{chat.title || t('chat.untitled')}</h1>
         {id ? <ChatMenu key={id} id={id} title={chat.title} onRenamed={chat.setTitle} onDeleted={() => router.replace('/chat')} /> : null}
       </header>
@@ -77,7 +79,7 @@ export default function ChatPage() {
           {chat.hasOlder ? <Button variant="plain" onClick={() => void older()}>{t('common.load_more')}</Button> : null}
           {chat.loading ? <Skeleton rows={6} /> : null}
           {chat.error ? <ErrorState error={chat.error} /> : null}
-          {!chat.loading && !chat.error && !chat.messages.length ? <Empty title={t('chat.empty_title')} body={t('chat.empty_body')} /> : null}
+          {!chat.loading && !chat.error && !chat.messages.length ? <div className="chat-empty"><MascotStage className="mascot-chat" state="wave" /><Empty title={t('chat.empty_title')} body={t('chat.empty_body')} /></div> : null}
           {chat.messages.map((m) => m.role === 'user' ? <UserMessage key={m.id} message={m} /> : (
             <AssistantMessage key={m.id} message={m} last={m === last} phase={m === last && chat.busy ? chat.phase : null}
               reading={speaking && readingId === m.id} onRead={canRead ? read : null} onRegenerate={again} onAction={chat.setAction} />

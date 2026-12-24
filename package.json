@@ -14,7 +14,7 @@
     "dev:mobile": "npm run start -w @whsto/mobile",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "eslint .",
-    "test": "npm run test -w @whsto/core && npm run test -w @whsto/api",
+    "test": "npm run test -w @whsto/core && npm run test -w @whsto/mascot && npm run test -w @whsto/api",
     "test:integration": "npm run test:integration -w @whsto/api",
     "test:e2e": "npm run test:e2e -w @whsto/web && npm run test:e2e -w @whsto/mobile",
     "build:web": "npm run build -w @whsto/web",

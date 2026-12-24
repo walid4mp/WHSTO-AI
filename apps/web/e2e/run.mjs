@@ -37,6 +37,59 @@ const tests = {
     await page.waitForURL(at('home'));
   },
 
+  async 'mascot: 3D on the welcome page, thinks and reacts in a chat, follows, moves, hides'({ page }) {
+    await page.goto(`${WEB}/welcome?mascot=3d`);
+    await page.locator('.mascot-welcome[data-mascot-mode="3d"] canvas').waitFor({ timeout: 30_000 });
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.locator('.mascot-welcome[data-state="present"]').waitFor();
+    await signedIn(page);
+    const bot = page.getByRole('button', { name: 'Open the WHSTO AI assistant' });
+    await page.locator('.assistant img[src*="mini-"]').waitFor();
+    const before = await bot.boundingBox();
+    await page.mouse.move(before.x + 40, before.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(400, 300, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(400);
+    const after = await bot.boundingBox();
+    assert.ok(after.x < 20, `dropped at ${after.x}, ${after.y}`);
+    for (const path of ['home', 'tasks', 'settings', 'menu']) {
+      await page.goto(`${WEB}/${path}`);
+      await page.waitForTimeout(600);
+      const covered = await page.evaluate(() => {
+        const a = document.querySelector('.assistant').getBoundingClientRect();
+        return document.querySelector('.assistant[data-tucked]') ? [] : [...document.querySelectorAll('main :is(a, button, input, textarea)')].filter((e) => {
+          const b = e.getBoundingClientRect();
+          return b.width && b.right > a.left && b.left < a.right && b.bottom > a.top && b.top < a.bottom;
+        }).map((e) => e.textContent);
+      });
+      assert.deepEqual(covered, [], `${path}: the character covers a control`);
+    }
+    assert.equal(await page.getByRole('dialog').count(), 0, 'dragging must not open it');
+    await page.reload();
+    assert.ok((await bot.boundingBox()).x < 20, 'it stays where it was put');
+    await bot.click();
+    await page.getByRole('dialog').getByRole('link', { name: 'Tasks' }).click();
+    await page.waitForURL(at('tasks'));
+    await bot.click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Minimize' }).click();
+    await page.getByRole('button', { name: 'Bring WHSTO AI back' }).click();
+    await bot.click();
+    await page.getByRole('dialog').getByRole('link', { name: 'New chat' }).click();
+    await page.locator('.mascot-chat').waitFor();
+    assert.equal(await bot.count(), 0, 'the chat has its own');
+    await say(page, 'Tell me about lighthouses');
+    await page.locator('.mascot-head [data-state="think"], .mascot-head [data-state="speak"]').waitFor();
+    await answered(page);
+    await page.locator('.mascot-head [data-state="thumbsUp"]').waitFor();
+    await page.goto(`${WEB}/settings`);
+    await page.getByRole('switch', { name: 'Show the WHSTO AI character' }).uncheck({ force: true });
+    assert.equal(await bot.count(), 0);
+    await page.goto(`${WEB}/chat`);
+    await page.getByRole('heading', { name: 'Start with a question' }).waitFor();
+    assert.equal(await page.locator('.mascot').count(), 0);
+  },
+
   async 'password reset by code, then password change asks for the current one'({ page }) {
     const email = await createUser(supabase);
     await page.goto(`${WEB}/forgot`);
@@ -321,7 +374,7 @@ async function fits(page, path) {
 const filter = process.argv[2] ?? '';
 const queue = Object.entries(tests).filter(([name]) => name.includes(filter));
 const stop = await startStack(supabase);
-const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 let failures = 0;
 async function worker() {
   for (let next = queue.shift(); next; next = queue.shift()) {

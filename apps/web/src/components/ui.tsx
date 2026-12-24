@@ -5,6 +5,7 @@ import {
   type ButtonHTMLAttributes, type ReactElement, type ReactNode, cloneElement,
 } from 'react';
 import { errorKey } from '@whsto/core';
+import { react } from '@whsto/mascot/states';
 import { useT } from '@/lib/preferences';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -165,6 +166,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [list, setList] = useState<Toast[]>([]);
   const next = useRef(0);
   const add = useCallback((text: string, tone: Toast['tone']) => {
+    react(tone === 'ok' ? 'thumbsUp' : 'sad');
     const id = next.current++;
     setList((l) => [...l.filter((x) => x.text !== text).slice(-2), { id, text, tone }]);
     setTimeout(() => setList((l) => l.filter((x) => x.id !== id)), tone === 'ok' ? 3200 : 6500);

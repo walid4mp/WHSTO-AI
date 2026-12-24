@@ -1,0 +1,16 @@
+{
+  "name": "@whsto/mascot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./pictures": "./src/pictures.ts", "./states": "./src/states.ts", "./place": "./src/place.ts", "./assets/*": "./assets/*" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "pack": "node scripts/pack.mjs",
+    "render": "node scripts/render.mjs",
+    "build:site": "node scripts/site.mjs"
+  },
+  "dependencies": { "three": "^0.180.0" },
+  "devDependencies": { "@gltf-transform/core": "^4.2.0", "@gltf-transform/extensions": "^4.2.0", "@gltf-transform/functions": "^4.2.0", "@types/three": "^0.180.0", "esbuild": "^0.25.0" }
+}

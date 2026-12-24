@@ -1,5 +1,6 @@
 export const LOCALE_KEY = 'whsto.locale';
 export const THEME_KEY = 'whsto.theme';
+export const MASCOT_KEY = 'whsto.mascot';
 
 /** A static host cannot forbid framing with a header, so the page hides itself inside another site's frame. */
 const unframe = process.env.NEXT_PUBLIC_BASE_PATH ? "if(top!==self)document.documentElement.style.display='none';" : '';

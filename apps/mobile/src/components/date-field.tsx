@@ -1,9 +1,10 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { formatMoment, radius } from '@whsto/core';
 import { useUi } from '@/lib/preferences';
 import { X } from './icons';
 import { IconBtn, Txt } from './ui';
+import { Tap } from './tap';
 
 export interface DateFieldProps { label: string; value: string | null; onChange: (iso: string | null) => void; clearable?: boolean; hint?: string; error?: string | null }
 
@@ -34,10 +35,10 @@ export function DateField({ label, value, onChange, clearable, hint, error }: Da
         {Platform.OS === 'ios' && value ? (
           <DateTimePicker value={current} mode="datetime" display="compact" locale={locale} themeVariant={scheme} accentColor={p.violet} onValueChange={(_, date) => onChange(date.toISOString())} />
         ) : (
-          <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${text}`} onPress={() => (Platform.OS === 'ios' ? onChange(current.toISOString()) : openAndroid())}
+          <Tap accessibilityRole="button" accessibilityLabel={`${label}: ${text}`} onPress={() => (Platform.OS === 'ios' ? onChange(current.toISOString()) : openAndroid())}
             style={{ flex: 1, minHeight: 50, justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1, borderColor: error ? p.danger : p.line, borderRadius: radius.md, backgroundColor: p.bg }}>
             <Txt c={value ? 'text' : 'muted'}>{text}</Txt>
-          </Pressable>
+          </Tap>
         )}
         {clearable && value ? <IconBtn label={t('tasks.no_due')} icon={X} onPress={() => onChange(null)} /> : null}
       </View>

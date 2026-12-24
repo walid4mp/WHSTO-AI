@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createTranslator, isRtl, LOCALES, matchLocale, type Locale, type Profile, type Translate } from '@whsto/core';
 
-import { LOCALE_KEY, THEME_KEY } from './preferences-boot';
+import { LOCALE_KEY, MASCOT_KEY, THEME_KEY } from './preferences-boot';
 
 type Theme = Profile['theme'];
 interface Preferences {
@@ -12,6 +12,9 @@ interface Preferences {
   theme: Theme;
   setLocale: (locale: Locale) => void;
   setTheme: (theme: Theme) => void;
+  /** Whether the character is shown on this device. */
+  mascot: boolean;
+  setMascot: (shown: boolean) => void;
 }
 const Context = createContext<Preferences | null>(null);
 
@@ -58,7 +61,12 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     store(THEME_KEY, value);
     setThemeState(value);
   }, []);
-  const value = useMemo(() => ({ t: createTranslator(locale), locale, rtl: isRtl(locale), theme, setLocale, setTheme }), [locale, theme, setLocale, setTheme]);
+  const [mascot, setMascotState] = useState(() => stored(MASCOT_KEY, ['off'] as const) !== 'off');
+  const setMascot = useCallback((shown: boolean) => {
+    store(MASCOT_KEY, shown ? 'on' : 'off');
+    setMascotState(shown);
+  }, []);
+  const value = useMemo(() => ({ t: createTranslator(locale), locale, rtl: isRtl(locale), theme, setLocale, setTheme, mascot, setMascot }), [locale, theme, setLocale, setTheme, mascot, setMascot]);
   return <Context value={value}>{children}</Context>;
 }
 export function usePreferences(): Preferences {

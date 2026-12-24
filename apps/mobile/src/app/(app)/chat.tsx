@@ -6,6 +6,7 @@ import type { Message } from '@whsto/core';
 import { useApi, useCapabilities, useChat } from '@whsto/core/react';
 import { ChatMenu } from '@/components/chat-menu';
 import { Composer } from '@/components/composer';
+import { ChatMascot, MascotView } from '@/components/mascot';
 import { AssistantMessage, UserMessage } from '@/components/message';
 import { Empty, ErrorState, Screen, Skeleton, Txt, useToast } from '@/components/ui';
 import { useSpeaker } from '@/lib/audio';
@@ -48,9 +49,12 @@ export default function Chat() {
     chat.loadOlder().catch(toast.error).finally(() => setLoadingOlder(false));
   };
   return (
-    <Screen back scroll={false} title={chat.title || t('chat.untitled')} actions={id ? <ChatMenu key={id} id={id} title={chat.title} onRenamed={chat.setTitle} onDeleted={() => router.back()} /> : null}>
+    <Screen back scroll={false} title={chat.title || t('chat.untitled')} actions={<>
+      {chat.messages.length ? <ChatMascot busy={chat.busy} writing={chat.busy && last?.role === 'assistant' && last.content !== ''} reading={speaking} failed={last?.status === 'error'} /> : null}
+      {id ? <ChatMenu key={id} id={id} title={chat.title} onRenamed={chat.setTitle} onDeleted={() => router.back()} /> : null}
+    </>}>
       {chat.loading ? <View style={{ flex: 1 }}><Skeleton rows={6} /></View> : chat.error ? <View style={{ flex: 1 }}><ErrorState error={chat.error} /></View>
-        : !chat.messages.length ? <View style={{ flex: 1, justifyContent: 'center' }}><Empty title={t('chat.empty_title')} body={t('chat.empty_body')} /></View> : (
+        : !chat.messages.length ? <View style={{ flex: 1, justifyContent: 'center' }}><MascotView state="wave" height={210} /><Empty title={t('chat.empty_title')} body={t('chat.empty_body')} /></View> : (
           // Inverted: stays at the newest message by itself, and older pages load above without a jump.
           <FlatList
             inverted style={{ flex: 1 }} data={[...chat.messages].reverse()} keyExtractor={(m) => m.id} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" showsVerticalScrollIndicator={false}

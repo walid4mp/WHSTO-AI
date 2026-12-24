@@ -7,6 +7,7 @@ import { ChatMenu } from '@/components/chat-menu';
 import { Plus } from '@/components/icons';
 import { Empty, ErrorState, IconBtn, Input, Item, Screen, Skeleton, Txt } from '@/components/ui';
 import { useUi } from '@/lib/preferences';
+import { scrolling } from '@/components/tap';
 
 export default function Chats() {
   const { p, t, locale } = useUi();
@@ -21,7 +22,7 @@ export default function Chats() {
     <Screen scroll={false} title={t('nav.chats')} actions={<IconBtn solid label={t('nav.new_chat')} icon={Plus} onPress={() => router.push('/chat')} />}>
       <Input placeholder={t('chat.search')} value={text} onChangeText={setText} returnKeyType="search" />
       {chats.isPending ? <Skeleton rows={6} /> : chats.error && !chats.items.length ? <ErrorState error={chats.error} retry={() => void chats.refetch()} /> : (
-        <FlatList
+        <FlatList {...scrolling}
           data={chats.items} keyExtractor={(c) => c.id} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}
           refreshing={chats.isRefetching && !chats.isFetchingNextPage} onRefresh={() => void chats.refetch()}
           onEndReached={() => { if (chats.hasNextPage && !chats.isFetchingNextPage) void chats.fetchNextPage(); }}

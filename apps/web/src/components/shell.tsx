@@ -14,6 +14,7 @@ import { asset } from '@/lib/base';
 import { timezone, usePreferences } from '@/lib/preferences';
 import { useSession } from '@/lib/providers';
 import { Splash, Wordmark } from './brand';
+import { Assistant } from './mascot';
 import { Button, Dialog, IconButton, QueryView } from './ui';
 
 interface NavItem { href: string; label: MessageKey; icon: LucideIcon }
@@ -208,6 +209,7 @@ function SignedIn({ children }: { children: ReactNode }) {
         {notice ? <p className="notice" role="status">{notice}</p> : null}
         <main id="main" tabIndex={-1}>{children}</main>
       </div>
+      <Assistant path={path} />
       <nav className="tabbar" aria-label={t('nav.menu')}>
         {TABS.map((tab) => (
           <Link key={tab.href} href={tab.href} aria-current={path === tab.href ? 'page' : undefined}>

@@ -17,6 +17,7 @@ apps/web       الويب: Next.js
 apps/mobile    الهاتف: Expo / React Native
 apps/api       الخادم: Fastify، موجّه النماذج، عامل التذكيرات
 packages/core  المشترك: التصميم، الترجمات، المخططات، عميل API، خطافات React
+packages/mascot  شخصية WHSTO AI: النموذج ثلاثي الأبعاد وحركاته ومحرّكها وصورها
 supabase       قاعدة البيانات وسياسات RLS وقوالب البريد
 ```
 

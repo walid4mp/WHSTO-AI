@@ -54,6 +54,61 @@ const tests = {
     await page.waitForURL('**/login');
   },
 
+  async 'mascot: welcomes, thinks in a chat, stays clear of controls, moves, opens features, hides'(page) {
+    await page.goto(`${WEB}/welcome`);
+    await page.getByTestId('mascot').locator('img').first().waitFor({ state: 'attached' });
+    await login(page);
+    const bot = page.getByTestId('assistant');
+    await bot.waitFor();
+    for (const route of ['home', 'chats', 'tasks', 'menu', 'settings', 'studio', 'usage']) {
+      await page.goto(`${WEB}/${route}`);
+      await page.waitForTimeout(2200);
+      const covered = await page.evaluate(() => {
+        const box = document.querySelector('[data-testid=assistant]');
+        const a = box.getBoundingClientRect();
+        // At the edge it covers only the page's margin.
+        const [left, right] = [Math.max(a.left, 0), Math.min(a.right, innerWidth)];
+        return [...document.querySelectorAll('[role=button], [role=link], [role=radio], [role=tab], [role=switch], input, textarea')].filter((e) => {
+          const b = e.getBoundingClientRect();
+          return !box.contains(e) && b.width && b.right > left + 1 && b.left < right - 1 && b.bottom > a.top + 1 && b.top < a.bottom - 1 && document.elementsFromPoint(Math.max(left, b.left) + 1, Math.max(a.top, b.top) + 1).includes(e);
+        }).map((e) => e.getAttribute('aria-label') ?? e.textContent);
+      });
+      await shot(page, `mascot-${route}`);
+      assert.deepEqual(covered, [], `${route}: the character covers a control`);
+    }
+    await page.goto(`${WEB}/home`);
+    await page.waitForTimeout(2000);
+    const from = await bot.boundingBox();
+    await page.mouse.move(from.x + 30, from.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 20, from.y + 40, { steps: 4 });
+    await page.mouse.move(60, 300, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForTimeout(1500);
+    assert.ok((await bot.boundingBox()).x < 20, 'it goes to the side it was dropped on');
+    await page.reload();
+    await page.waitForTimeout(2500);
+    assert.ok((await bot.boundingBox()).x < 20, 'and is still there next time');
+    await button(page, 'Open the WHSTO AI assistant').click();
+    await shot(page, 'mascot-open');
+    await page.getByRole('link', { name: 'New chat', exact: true }).last().click();
+    await text(page, 'Start with a question').waitFor();
+    await shot(page, 'mascot-chat');
+    await say(page, 'Tell me about lighthouses');
+    await button(page, 'Regenerate').waitFor();
+    await shot(page, 'mascot-answer');
+    await page.goto(`${WEB}/home`);
+    await button(page, 'Open the WHSTO AI assistant').click();
+    await button(page, 'Minimize').click();
+    await button(page, 'Bring WHSTO AI back').click();
+    await button(page, 'Open the WHSTO AI assistant').click();
+    await button(page, 'Hide').click();
+    await bot.waitFor({ state: 'detached' });
+    await page.goto(`${WEB}/settings`);
+    await page.getByRole('switch', { name: 'Show the WHSTO AI character' }).click();
+    await bot.waitFor();
+  },
+
   async 'password reset by code'(page) {
     const email = await createUser(supabase);
     await page.goto(`${WEB}/forgot`);

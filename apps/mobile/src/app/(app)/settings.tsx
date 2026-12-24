@@ -24,7 +24,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 function Sections({ profile }: { profile: Profile }) {
-  const { p, t, theme, setTheme, locale, join } = useUi();
+  const { p, t, theme, setTheme, locale, join, mascot, setMascot } = useUi();
   const api = useApi();
   const toast = useToast();
   const queries = useQueryClient();
@@ -69,6 +69,8 @@ function Sections({ profile }: { profile: Profile }) {
       <Section title={t('settings.appearance')}>
         <Choice label={t('settings.theme')} value={theme} onChange={(value) => { setTheme(value); update.mutate({ theme: value }, { onError: toast.error }); }} options={(['dark', 'light', 'system'] as const).map((value) => ({ value, label: t(`settings.theme_${value}`) }))} />
         <SavedLanguage current={locale} />
+        <Toggle label={t('mascot.show')} value={mascot} onChange={setMascot} />
+        <Txt v="caption" c="muted">{t('mascot.show_hint')}</Txt>
       </Section>
       <Section title={join(t('nav.reminders'), t('nav.memory'))}>
         <Toggle label={t('settings.notifications')} value={toggled('notifications_enabled')} onChange={(v) => update.mutate({ notifications_enabled: v }, { onError: toast.error })} />

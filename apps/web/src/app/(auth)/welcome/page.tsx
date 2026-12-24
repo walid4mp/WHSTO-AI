@@ -5,9 +5,13 @@ import { useState } from 'react';
 import type { MessageKey } from '@whsto/core';
 import { LanguagePicker, useRedirectHome } from '@/components/auth';
 import { Wordmark } from '@/components/brand';
+import { MascotStage } from '@/components/mascot';
 import { Button } from '@/components/ui';
 import { usePreferences } from '@/lib/preferences';
 
+import type { MascotState } from '@whsto/mascot/states';
+
+const ACTS: MascotState[] = ['wave', 'present', 'listen', 'think', 'excited'];
 const STEPS = [1, 2, 3, 4, 5] as const;
 /** The horizon fills as the introduction moves on, the same line that later carries the user's day. */
 export default function WelcomePage() {
@@ -26,6 +30,7 @@ export default function WelcomePage() {
     <div className="welcome">
       <header><Wordmark /><LanguagePicker /></header>
       <main className="welcome-stage">
+        <MascotStage className="mascot-welcome" state={ACTS[step]!} pedestal />
         <svg className="welcome-arc" viewBox="0 0 1000 210" aria-hidden="true" style={rtl ? { transform: 'scaleX(-1)' } : undefined}>
           <path className="arc-rest" d="M0 200 Q500 -200 1000 200" />
           <path className="lit halo" pathLength={1} d="M0 200 Q500 -200 1000 200" style={{ strokeDashoffset: 1 - progress }} />

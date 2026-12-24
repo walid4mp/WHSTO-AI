@@ -8,6 +8,7 @@ import { pickFiles, pickImages, takePhoto, type Picked } from '@/lib/pick';
 import { useUi } from '@/lib/preferences';
 import { ArrowUp, Camera, FileText, Globe, Image as Photo, Mic, Paperclip, Square, X } from './icons';
 import { Btn, fontFor, IconBtn, inputDirection, Sheet, Txt, useToast } from './ui';
+import { Solid } from './tap';
 
 const MAX_ATTACHMENTS = 8;
 interface Pending { key: string; name: string; preview: string | null; attachment: Attachment | null }
@@ -92,7 +93,7 @@ export function Composer({ onSend, busy = false, onStop, large, placeholder, ini
     setTimeout(() => void files.add(pick()), 400);
   };
   return (
-    <View style={{ borderWidth: 1, borderColor: focused ? p.violet : p.line, borderRadius: 24, backgroundColor: p.surface, padding: 8 }}>
+    <Solid style={{ borderWidth: 1, borderColor: focused ? p.violet : p.line, borderRadius: 24, backgroundColor: p.surface, padding: 8 }}>
       {files.items.length ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 4 }}>
           {files.items.map((x) => (
@@ -125,6 +126,6 @@ export function Composer({ onSend, busy = false, onStop, large, placeholder, ini
           <Btn icon={FileText} title={t('chat.attach_file')} onPress={choose(() => pickFiles())} />
         </Sheet>
       ) : null}
-    </View>
+    </Solid>
   );
 }

@@ -21,10 +21,14 @@ interface Preferences {
   join: (...parts: string[]) => string;
   setLocale: (locale: Locale) => void;
   setTheme: (theme: Theme) => void;
+  /** Whether the character is shown on this phone. */
+  mascot: boolean;
+  setMascot: (shown: boolean) => void;
 }
 const Context = createContext<Preferences | null>(null);
 const LOCALE_KEY = 'whsto.locale';
 const THEME_KEY = 'whsto.theme';
+const MASCOT_KEY = 'whsto.mascot';
 
 /** The layout direction belongs to the native side and changes only when the app reloads. */
 function applyDirection(rtl: boolean): boolean {
@@ -42,12 +46,14 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const system = useColorScheme();
   const [locale, setLocaleState] = useState<Locale | null>(null);
   const [theme, setThemeState] = useState<Theme>('dark');
+  const [mascot, setMascotState] = useState(true);
 
   useEffect(() => {
-    void AsyncStorage.multiGet([LOCALE_KEY, THEME_KEY]).catch(() => []).then((saved) => {
-      const [language, appearance] = saved.map(([, value]) => value);
+    void AsyncStorage.multiGet([LOCALE_KEY, THEME_KEY, MASCOT_KEY]).catch(() => []).then((saved) => {
+      const [language, appearance, character] = saved.map(([, value]) => value);
       const next = LOCALES.find((l) => l === language) ?? matchLocale(getLocales().map((l) => l.languageTag));
       if (appearance === 'light' || appearance === 'system') setThemeState(appearance);
+      if (character === 'off') setMascotState(false);
       // First launch in a right-to-left language on a left-to-right phone.
       if (applyDirection(isRtl(next))) void AsyncStorage.setItem(LOCALE_KEY, next).then(() => reloadAppAsync());
       setLocaleState(next);
@@ -67,10 +73,14 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     void AsyncStorage.setItem(THEME_KEY, value);
     setThemeState(value);
   }, []);
+  const setMascot = useCallback((shown: boolean) => {
+    void AsyncStorage.setItem(MASCOT_KEY, shown ? 'on' : 'off');
+    setMascotState(shown);
+  }, []);
   const value = useMemo(() => (locale ? {
-    t: createTranslator(locale), locale, rtl: isRtl(locale), theme, scheme, p: palettes[scheme], setLocale, setTheme,
+    t: createTranslator(locale), locale, rtl: isRtl(locale), theme, scheme, p: palettes[scheme], setLocale, setTheme, mascot, setMascot,
     join: (...parts: string[]) => parts.join(locale === 'ar' ? '، ' : ', '),
-  } : null), [locale, theme, scheme, setLocale, setTheme]);
+  } : null), [locale, theme, scheme, setLocale, setTheme, mascot, setMascot]);
   return value ? <Context.Provider value={value}>{children}</Context.Provider> : null;
 }
 export function useUi(): Preferences {

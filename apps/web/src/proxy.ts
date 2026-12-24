@@ -28,4 +28,4 @@ export function proxy(request: NextRequest) {
   response.headers.set('content-security-policy', csp);
   return response;
 }
-export const config = { matcher: [{ source: '/((?!_next/static|_next/image|.*\\.(?:svg|png|ico|webmanifest)$).*)' }] };
+export const config = { matcher: [{ source: '/((?!_next/static|_next/image|.*\\.(?:svg|png|ico|webmanifest|webp|glb)$).*)' }] };

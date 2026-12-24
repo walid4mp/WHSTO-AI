@@ -31,7 +31,7 @@ export default function SettingsPage() {
 }
 
 function Sections({ profile }: { profile: Profile }) {
-  const { t, locale, theme, setLocale, setTheme } = usePreferences();
+  const { t, locale, theme, setLocale, setTheme, mascot, setMascot } = usePreferences();
   const api = useApi();
   const toast = useToast();
   const queries = useQueryClient();
@@ -77,6 +77,8 @@ function Sections({ profile }: { profile: Profile }) {
           <Segmented<Locale> label={t('settings.language')} value={locale} onChange={(value) => { setLocale(value); change({ locale: value }); }}
             options={LOCALES.map((value) => ({ value, label: localeNames[value] }))} />
         </div>
+        <Switch label={t('mascot.show')} checked={mascot} onChange={setMascot} />
+        <p className="muted">{t('mascot.show_hint')}</p>
       </section>
 
       <section className="settings-section">

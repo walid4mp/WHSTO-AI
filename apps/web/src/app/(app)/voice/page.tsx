@@ -4,9 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 import { errorKey } from '@whsto/core';
 import { useApi, useCapabilities, useChat } from '@whsto/core/react';
 import { VoiceArc, type VoiceState } from '@/components/arc';
+import { MascotStage } from '@/components/mascot';
 import { Button, Empty, PageHeader } from '@/components/ui';
 import { transcribe, useRecorder, useSpeaker } from '@/lib/audio';
 import { timezone, usePreferences } from '@/lib/preferences';
+
+const LOOPS = { idle: 'idle', listening: 'listen', processing: 'think', speaking: 'speak' } as const;
 
 export default function VoicePage() {
   const { t, locale } = usePreferences();
@@ -66,6 +69,7 @@ export default function VoicePage() {
   return (
     <div className="content">
       <section className="voice">
+        <MascotStage className="mascot-voice" state={problem ?? failed ? 'sad' : LOOPS[state]} />
         <VoiceArc state={state} level={recorder.level} />
         <h1 aria-live="polite">{state === 'idle' ? t('voice.title') : state === 'listening' && muted ? t('voice.muted') : t(`voice.${state}`)}</h1>
         {problem ?? failed ? <p className="field-error" role="alert">{problem ?? failed}</p> : null}

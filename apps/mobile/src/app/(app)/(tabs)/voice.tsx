@@ -4,10 +4,13 @@ import { errorKey } from '@whsto/core';
 import { useApi, useCapabilities, useChat } from '@whsto/core/react';
 import { VoiceArc, type VoiceState } from '@/components/arc';
 import { Mic, MicOff, PhoneOff, Send, SkipForward } from '@/components/icons';
+import { MascotView } from '@/components/mascot';
 import { messageError } from '@/components/message';
 import { Btn, Empty, Row, Screen, Surface, Txt } from '@/components/ui';
 import { MicrophoneDenied, transcribe, useRecorder, useSpeaker } from '@/lib/audio';
 import { timezone, useUi } from '@/lib/preferences';
+
+const LOOPS = { idle: 'idle', listening: 'listen', processing: 'think', speaking: 'speak' } as const;
 
 export default function Voice() {
   const { t, locale } = useUi();
@@ -67,6 +70,7 @@ export default function Voice() {
   return (
     <Screen>
       <View style={{ gap: 20, paddingTop: 24 }}>
+        <MascotView state={note ? 'sad' : LOOPS[state]} height={220} />
         <VoiceArc state={state} level={recorder.level} />
         <Txt v="title" accessibilityRole="header" accessibilityLiveRegion="polite" style={{ textAlign: 'center' }}>{state === 'idle' ? t('voice.title') : state === 'listening' && muted ? t('voice.muted') : t(`voice.${state}`)}</Txt>
         {note ? <Txt c="danger" style={{ textAlign: 'center' }}>{note}</Txt> : null}

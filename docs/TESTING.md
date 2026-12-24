@@ -2,12 +2,13 @@
 
 | Suite | Command | Covers | Last result |
 |---|---|---|---|
-| Types, lint | `npm run typecheck`, `npm run lint` | All four packages | Clean |
+| Types, lint | `npm run typecheck`, `npm run lint` | All five packages | Clean |
 | Core unit | `npm test` | Dates, formatting, translations, contrast, stream parsing | 12 passed |
 | API unit | `npm test` | Routing, fallback, budget, adapters, recurrence, file safety | 29 passed |
+| Mascot unit | `npm test` | Model has every clip and face shape, pictures exist, head turning, one-offs, keeping clear of controls | 6 passed |
 | Integration | `npm run test:integration` | Real Postgres, Auth and Storage: every endpoint, RLS, approvals, quotas under load | 54 passed |
-| Web browser | `npm run test:e2e -w @whsto/web` | 15 full journeys, including Arabic on a phone | 15 passed, also against the Docker images |
-| Phone screens | `npm run test:e2e -w @whsto/mobile` | 7 journeys and all Arabic pages, in a phone-size browser limited to the Intl features of the phone engine | 7 passed |
+| Web browser | `npm run test:e2e -w @whsto/web` | 17 full journeys, including Arabic on a phone and the mascot in 3D | 17 passed |
+| Phone screens | `npm run test:e2e -w @whsto/mobile` | 8 journeys, all Arabic pages and the mascot, in a phone-size browser limited to the Intl features of the phone engine | 8 passed |
 | Phone bundles | `npm run bundle:check -w @whsto/mobile` | JavaScript for Android and iOS | Builds |
 
 Results are from 24 December 2026.
@@ -23,6 +24,7 @@ Results are from 24 December 2026.
 
 - **Real AI providers.** All model answers are simulated or recorded. Quality, speed and exact provider behaviour are unknown until keys are added.
 - **Real phones.** The phone app was driven through its web export. Camera, microphone, silence detection, secure storage, notifications, keyboard behaviour, native right-to-left and the formula view need a device.
+- **The mascot's frame rate.** The test browsers draw 3D in software. Smoothness on a real graphics chip and battery use on phones were not measured.
 - **Hosted email, push delivery and load.**
 
 ## Device checklist
