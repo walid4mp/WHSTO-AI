@@ -34,6 +34,7 @@ const says = (id: string, text: string) => adapter(id, async function* (_m, _r, 
   usage.output += 100;
   yield { type: 'text', text };
 });
+// eslint-disable-next-line require-yield -- fails before producing anything
 const fails = (id: string, error: Error = new Error('down')) => adapter(id, async function* () { throw error; });
 const router = (db: Db, ...list: ProviderAdapter[]) => new AiRouter(db, new Map(list.map((a) => [a.id, a])), pino({ level: 'silent' }));
 const request = (signal = new AbortController().signal): TextRequest =>

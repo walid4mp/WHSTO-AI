@@ -1,0 +1,87 @@
+// Starts the API (with the built-in AI simulator) and the built web app for the browser tests.
+import { execFileSync, spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+
+const root = path.join(import.meta.dirname, '../../..');
+const require = createRequire(import.meta.url);
+export const WEB = 'http://localhost:3000';
+export const API = 'http://localhost:4000';
+export const MAIL = 'http://127.0.0.1:54324';
+
+export function loadPlaywright() {
+  try {
+    return require('playwright');
+  } catch {
+    console.error('Playwright is missing. Run: npm install --no-save playwright && npx playwright install chromium');
+    process.exit(1);
+  }
+}
+
+export function supabaseEnv() {
+  const out = execFileSync('npx', ['supabase', 'status', '-o', 'env'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const value = (name) => new RegExp(`^${name}="(.*)"$`, 'm').exec(out)?.[1];
+  return { url: value('API_URL'), publishable: value('PUBLISHABLE_KEY'), secret: value('SECRET_KEY') };
+}
+
+async function waitFor(url, child) {
+  for (let i = 0; i < 100; i++) {
+    if (child.exitCode !== null) throw new Error(`Server for ${url} stopped`);
+    if (await fetch(url).then((r) => r.ok, () => false)) return;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`${url} did not start`);
+}
+
+export async function startStack(supabase) {
+  const children = [];
+  const start = (args, cwd, env) => {
+    const child = spawn(process.execPath, args, { cwd: path.join(root, cwd), env: { ...process.env, ...env }, stdio: ['ignore', 'ignore', 'inherit'] });
+    children.push(child);
+    return child;
+  };
+  const stop = () => children.forEach((c) => c.kill());
+  try {
+    const api = start(['src/server.ts'], 'apps/api', {
+      PORT: '4000', AI_MOCK: 'true', LOG_LEVEL: 'error', CORS_ORIGINS: WEB,
+      SUPABASE_URL: supabase.url, SUPABASE_PUBLISHABLE_KEY: supabase.publishable, SUPABASE_SECRET_KEY: supabase.secret,
+    });
+    const next = require.resolve('next/dist/bin/next');
+    const web = start([next, 'start', '-p', '3000'], 'apps/web', { NEXT_TELEMETRY_DISABLED: '1' });
+    await Promise.all([waitFor(`${API}/health`, api), waitFor(`${WEB}/login`, web)]);
+  } catch (e) {
+    stop();
+    throw e;
+  }
+  return stop;
+}
+
+export async function admin(supabase, method, pathname, body) {
+  const response = await fetch(`${supabase.url}${pathname}`, {
+    method, headers: { apikey: supabase.secret, authorization: `Bearer ${supabase.secret}`, 'content-type': 'application/json' },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  if (!response.ok) throw new Error(`${method} ${pathname}: ${response.status} ${await response.text()}`);
+  return response.json();
+}
+
+export const PASSWORD = 'Correct-horse-9';
+export async function createUser(supabase, { locale = 'en', name = 'Lina Haddad' } = {}) {
+  const email = `e2e-${crypto.randomUUID()}@example.com`;
+  await admin(supabase, 'POST', '/auth/v1/admin/users', { email, password: PASSWORD, email_confirm: true, user_metadata: { display_name: name, locale } });
+  return email;
+}
+
+/** Reads the newest 6-digit code sent to an address by the local mail catcher. */
+export async function mailedCode(email, after = 0) {
+  for (let i = 0; i < 50; i++) {
+    const { messages } = await fetch(`${MAIL}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`).then((r) => r.json());
+    if (messages.length > after) {
+      const { Text, HTML } = await fetch(`${MAIL}/api/v1/message/${messages[0].ID}`).then((r) => r.json());
+      const code = /\b\d{6}\b/.exec(Text || HTML.replace(/<style[\s\S]*?<\/style>|<[^>]+>|#\w{6}/g, ' '))?.[0];
+      if (code) return code;
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`No code arrived for ${email}`);
+}

@@ -1,0 +1,70 @@
+'use client';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createTranslator, isRtl, LOCALES, matchLocale, type Locale, type Profile, type Translate } from '@whsto/core';
+
+import { LOCALE_KEY, THEME_KEY } from './preferences-boot';
+
+type Theme = Profile['theme'];
+interface Preferences {
+  t: Translate;
+  locale: Locale;
+  rtl: boolean;
+  theme: Theme;
+  setLocale: (locale: Locale) => void;
+  setTheme: (theme: Theme) => void;
+}
+const Context = createContext<Preferences | null>(null);
+
+function stored<T extends string>(key: string, allowed: readonly T[]): T | null {
+  try {
+    const value = localStorage.getItem(key) as T | null;
+    return value && allowed.includes(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+const store = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Private browsing: the choice lasts until the page closes.
+  }
+};
+
+/** Rendered on the client only (see Providers), so it can read browser state directly. */
+export function PreferencesProvider({ children }: { children: ReactNode }) {
+  const [locale, setLocaleState] = useState<Locale>(() => stored(LOCALE_KEY, LOCALES) ?? matchLocale(navigator.languages));
+  const [theme, setThemeState] = useState<Theme>(() => stored(THEME_KEY, ['dark', 'light', 'system'] as const) ?? 'dark');
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.documentElement.dir = isRtl(locale) ? 'rtl' : 'ltr';
+  }, [locale]);
+  useEffect(() => {
+    const media = matchMedia('(prefers-color-scheme: light)');
+    const apply = () => {
+      document.documentElement.dataset.theme = theme === 'system' ? (media.matches ? 'light' : 'dark') : theme;
+    };
+    apply();
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
+  }, [theme]);
+
+  const setLocale = useCallback((value: Locale) => {
+    store(LOCALE_KEY, value);
+    setLocaleState(value);
+  }, []);
+  const setTheme = useCallback((value: Theme) => {
+    store(THEME_KEY, value);
+    setThemeState(value);
+  }, []);
+  const value = useMemo(() => ({ t: createTranslator(locale), locale, rtl: isRtl(locale), theme, setLocale, setTheme }), [locale, theme, setLocale, setTheme]);
+  return <Context value={value}>{children}</Context>;
+}
+export function usePreferences(): Preferences {
+  const value = useContext(Context);
+  if (!value) throw new Error('PreferencesProvider is missing');
+  return value;
+}
+export const useT = () => usePreferences().t;
+export const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';

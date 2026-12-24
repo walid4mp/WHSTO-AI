@@ -75,3 +75,10 @@ export function speakable(markdown: string): string {
     .trim()
     .slice(0, 4000);
 }
+
+/** Models write math as \( \) and \[ \] as often as with dollars; the renderers read dollars. Code is left alone. */
+export function normalizeMath(markdown: string): string {
+  return markdown.split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/).map((part, i) => (i % 2 ? part : part
+    .replace(/\\\[([\s\S]+?)\\\]/g, (_, m: string) => `\n$$\n${m.trim()}\n$$\n`)
+    .replace(/\\\(([\s\S]+?)\\\)/g, (_, m: string) => `$${m.trim()}$`))).join('');
+}

@@ -28,7 +28,7 @@ export const palettes = {
     gold: '#855C00',
     onAccent: '#FFFFFF',
     danger: '#C22A3E',
-    success: '#187A50',
+    success: '#166F48',
     scrim: 'rgba(18, 24, 57, 0.4)',
     shadow: '0 18px 50px rgba(40, 50, 110, 0.16)',
   },

@@ -1,0 +1,343 @@
+// Browser tests against the real stack: local Supabase, the API with its AI simulator, and the built web app.
+// Usage: npm run build:web && npm run test:e2e [-- name-filter]
+import assert from 'node:assert/strict';
+import { admin, API, createUser, loadPlaywright, mailedCode, PASSWORD, startStack, supabaseEnv, WEB } from './stack.mjs';
+
+const supabase = supabaseEnv();
+const { chromium } = loadPlaywright();
+const DESKTOP = { width: 1280, height: 800 };
+const PHONE = { width: 390, height: 844 };
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
+const tests = {
+  async 'onboarding, sign-up with an emailed code, log out, log in'({ page }) {
+    const email = `e2e-${crypto.randomUUID()}@example.com`;
+    await page.goto(WEB);
+    await page.waitForURL('**/welcome');
+    for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await page.getByLabel('Name').fill('Omar Said');
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await page.getByLabel('6-digit code').fill('000000');
+    await page.getByText('That code is wrong or has expired').waitFor();
+    await page.getByLabel('6-digit code').fill(await mailedCode(email));
+    await page.waitForURL('**/home');
+    await page.getByRole('heading', { name: /Good .*Omar/ }).waitFor();
+    await page.goto(`${WEB}/settings`);
+    await page.getByRole('button', { name: 'Log out', exact: true }).click();
+    await page.waitForURL('**/login');
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password', { exact: true }).fill('wrong-pass-1');
+    await page.getByRole('button', { name: 'Log in' }).click();
+    await page.getByText('Email or password is incorrect.').waitFor();
+    await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+    await page.getByRole('button', { name: 'Log in' }).click();
+    await page.waitForURL('**/home');
+  },
+
+  async 'password reset by code, then password change asks for the current one'({ page }) {
+    const email = await createUser(supabase);
+    await page.goto(`${WEB}/forgot`);
+    await page.getByLabel('Email').fill(email);
+    await page.getByRole('button', { name: 'Send code' }).click();
+    await page.getByLabel('6-digit code').fill(await mailedCode(email));
+    await page.getByLabel('New password').fill('Brand-new-pass-7');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.waitForURL('**/home');
+    await page.goto(`${WEB}/settings`);
+    await page.getByRole('button', { name: 'Log out', exact: true }).click();
+    await login(page, email, 'Brand-new-pass-7');
+    await page.goto(`${WEB}/settings`);
+    await page.getByRole('button', { name: 'Change password' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Current password').fill('not-my-password-1');
+    await dialog.getByLabel('New password').fill('Another-pass-8');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await dialog.getByText('The password is incorrect.').waitFor();
+    await dialog.getByLabel('Current password').fill('Brand-new-pass-7');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await page.getByText('Password changed').waitFor();
+  },
+
+  async 'chat: stream, Markdown, regenerate, rename, search, delete'({ page }) {
+    await signedIn(page);
+    await say(page, 'Tell me about lighthouses');
+    await page.waitForURL('**/chat?c=*');
+    await answered(page);
+    for (const selector of ['.prose table', '.prose .katex', '.prose pre code .hljs-keyword']) await page.locator(selector).first().waitFor();
+    await page.getByRole('button', { name: 'Regenerate' }).click();
+    await answered(page);
+    assert.equal(await page.locator('.answer').count(), 1);
+    await page.reload();
+    await answered(page);
+    assert.equal(await page.locator('.bubble').count(), 1);
+    await page.getByRole('main').getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('button', { name: 'Rename' }).click();
+    await page.getByRole('dialog').getByRole('textbox').fill('Lighthouse notes');
+    await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('heading', { name: 'Lighthouse notes' }).waitFor();
+    await page.goto(`${WEB}/chats`);
+    await page.getByLabel('Search chats').fill('zzz-nothing');
+    await page.getByText('Nothing matches your search.').waitFor();
+    await page.getByLabel('Search chats').fill('lighthouse');
+    await page.getByRole('main').getByRole('link', { name: /Lighthouse notes/ }).waitFor();
+    await page.getByRole('main').getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('main').getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+    await page.getByText('Nothing matches your search.').waitFor();
+  },
+
+  async 'chat: stop keeps the partial answer, failure offers a retry'({ page }) {
+    await signedIn(page);
+    await say(page, 'slow please');
+    await page.locator('.prose').first().waitFor();
+    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await page.getByText('Stopped').waitFor();
+    await say(page, 'simulate-fail');
+    await page.getByText("The AI provider didn't respond.").waitFor();
+    await page.getByRole('main').getByRole('button', { name: 'Try again' }).waitFor();
+  },
+
+  async 'action: edit, approve in chat, appears in tasks and history'({ page }) {
+    await signedIn(page);
+    await say(page, 'Create a task for me');
+    const card = page.locator('.action');
+    await card.getByRole('button', { name: 'Edit' }).click();
+    await page.getByRole('dialog').getByLabel('Title').fill('Edited by me');
+    await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+    await card.getByText('Edited by me').waitFor();
+    await card.getByRole('button', { name: 'Approve' }).click();
+    await card.getByText('Done').waitFor();
+    await page.goto(`${WEB}/tasks`);
+    await page.getByRole('button', { name: 'Mark Edited by me as done' }).click();
+    await page.getByRole('button', { name: 'Reopen Edited by me' }).waitFor();
+    await page.goto(`${WEB}/actions`);
+    await page.getByText('History').click();
+    await page.getByRole('button', { name: 'Audit log' }).click();
+    for (const event of ['Proposed', 'Edited', 'Approved', 'Carried out']) await page.locator('.audit').getByText(event, { exact: true }).waitFor();
+  },
+
+  async 'tasks and reminders: create, validate, pause, delete'({ page }) {
+    await signedIn(page);
+    await page.goto(`${WEB}/tasks`);
+    await page.getByRole('button', { name: 'Add task' }).click();
+    await page.getByLabel('Title').fill('Call the bank');
+    await page.getByLabel('Due').fill('2030-05-01T09:30');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('heading', { name: 'Later' }).waitFor();
+    await page.getByRole('button', { name: /^Call the bank/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+    await page.getByText('Nothing to do here').waitFor();
+    await page.goto(`${WEB}/reminders`);
+    await page.getByRole('button', { name: 'Add reminder' }).click();
+    await page.getByLabel('Title').fill('Stretch');
+    await page.getByLabel('When').fill('2020-01-01T09:30');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByText('Choose a time in the future.').waitFor();
+    await page.getByLabel('When').fill('2030-01-01T09:30');
+    await page.getByLabel('Repeat').selectOption('daily');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await page.getByRole('button', { name: 'Resume' }).waitFor();
+  },
+
+  async 'files: upload, ask, extract tasks, reject bad type, delete'({ page }) {
+    await signedIn(page);
+    await page.goto(`${WEB}/files`);
+    await page.getByTestId('files-input').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Submit the budget on 12 March.') });
+    await page.getByRole('button', { name: /notes\.txt/ }).click();
+    await page.getByRole('button', { name: 'Extract tasks' }).click();
+    await page.waitForURL('**/actions');
+    await page.getByText('Simulated task').waitFor();
+    await page.goto(`${WEB}/files`);
+    await page.getByTestId('files-input').setInputFiles({ name: 'fake.pdf', mimeType: 'application/pdf', buffer: Buffer.from('MZ not a pdf') });
+    await page.getByText("This file type isn't supported.").waitFor();
+    await page.getByRole('button', { name: /notes\.txt/ }).click();
+    await page.getByRole('button', { name: 'Summarize' }).click();
+    await page.waitForURL('**/chat?c=*');
+    await page.locator('.bubble').getByText('notes.txt').waitFor();
+    await answered(page);
+    await page.goto(`${WEB}/files`);
+    await page.getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+    await page.getByText('No files yet').waitFor();
+  },
+
+  async 'vision: upload an image and describe it'({ page }) {
+    await signedIn(page);
+    await page.goto(`${WEB}/vision`);
+    await page.getByTestId('vision-input').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG });
+    await page.getByRole('button', { name: 'Describe it' }).click();
+    await page.getByText('Images received: 1.').waitFor();
+    await page.locator('.bubble-images img').waitFor();
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector('.bubble-images img')?.naturalWidth > 0);
+  },
+
+  async 'voice: listens, answers and keeps a transcript'({ page }) {
+    await signedIn(page);
+    await page.goto(`${WEB}/voice`);
+    await page.getByRole('button', { name: 'Start conversation' }).click();
+    await page.getByRole('heading', { name: 'Listening' }).waitFor();
+    await page.waitForTimeout(1500);
+    await page.getByRole('button', { name: 'Send now' }).click();
+    await page.locator('.transcript').getByText('Simulated transcription', { exact: true }).waitFor();
+    await page.locator('.transcript').getByText('No AI model was called.').waitFor();
+    await page.getByRole('button', { name: 'End conversation' }).click();
+    await page.getByRole('button', { name: 'Start conversation' }).waitFor();
+  },
+
+  async 'studio: generate, edit, save, reopen, delete'({ page }) {
+    await signedIn(page);
+    await page.goto(`${WEB}/studio`);
+    await page.getByRole('link', { name: /^Email/ }).click();
+    await page.getByLabel('What should it cover?').fill('A thank-you note');
+    await page.getByRole('button', { name: 'Generate' }).click();
+    await page.getByRole('main').getByText('Edit', { exact: true }).click();
+    await page.getByRole('textbox', { name: 'Result' }).fill('My final text');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.waitForURL('**/studio?doc=*');
+    await page.reload();
+    await page.getByText('My final text').first().waitFor();
+    await page.getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+    await page.getByText('Results you save appear here.').waitFor();
+  },
+
+  async 'search: shows sources with dates'({ page }) {
+    await signedIn(page);
+    await page.goto(`${WEB}/search`);
+    await page.getByLabel('What do you want to know?').fill('solar power');
+    await page.getByRole('main').getByRole('button', { name: 'Search' }).click();
+    assert.equal(await page.locator('.source').first().getAttribute('href'), 'https://example.com/one');
+    await page.getByText('No date given').waitFor();
+  },
+
+  async 'memory, usage, sessions, export and account deletion'({ page }) {
+    const email = await signedIn(page);
+    await page.goto(`${WEB}/memory`);
+    await page.getByLabel('Add note').fill('I teach physics');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('listitem').getByText('I teach physics').waitFor();
+    await page.getByRole('switch').uncheck({ force: true });
+    await page.getByText('Memory is off.').waitFor();
+    await page.getByRole('button', { name: 'Delete all notes' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+    await page.getByText('Nothing saved').waitFor();
+    await page.goto(`${WEB}/usage`);
+    await page.getByText('0 of 60', { exact: true }).waitFor();
+    await page.goto(`${WEB}/settings`);
+    await page.getByText('This device').waitFor();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download my data' }).click()]);
+    assert.equal(download.suggestedFilename(), 'whsto-ai-data.json');
+    await page.getByRole('button', { name: 'Delete account' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Password', { exact: true }).fill('wrong-password-1');
+    await dialog.getByRole('button', { name: 'Delete account' }).click();
+    await dialog.getByText('The password is incorrect.').waitFor();
+    await dialog.getByLabel('Password', { exact: true }).fill(PASSWORD);
+    await dialog.getByRole('button', { name: 'Delete account' }).click();
+    await page.waitForURL('**/login');
+    const { users } = await admin(supabase, 'GET', '/auth/v1/admin/users?per_page=1000');
+    assert.ok(!users.some((u) => u.email === email));
+  },
+
+  async 'language and theme are saved to the account'({ page }) {
+    await signedIn(page);
+    await page.goto(`${WEB}/settings`);
+    await page.getByText('Light', { exact: true }).click();
+    const saved = page.waitForResponse((r) => r.url() === `${API}/v1/me`.replace('localhost', new URL(r.url()).hostname) && r.request().method() === 'PATCH' && r.request().postData().includes('locale'));
+    await page.getByText('العربية', { exact: true }).click();
+    await saved;
+    assert.deepEqual(await page.evaluate(() => [document.documentElement.dir, document.documentElement.lang, document.documentElement.dataset.theme]), ['rtl', 'ar', 'light']);
+    await page.evaluate(() => { localStorage.removeItem('whsto.locale'); localStorage.removeItem('whsto.theme'); });
+    await page.reload();
+    await page.getByRole('heading', { name: 'الإعدادات' }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
+  },
+
+  async 'Arabic on a phone: every page fits and mirrors'({ page }) {
+    await page.setViewportSize(PHONE);
+    await page.goto(`${WEB}/welcome`);
+    await page.locator('.welcome-copy').waitFor();
+    await fits(page, '/welcome');
+    await signedIn(page, { locale: 'ar', name: 'لينا' });
+    for (const path of ['/home', '/chat', '/chats', '/voice', '/vision', '/files', '/memory', '/studio', '/studio?tool=email', '/tasks', '/reminders', '/search', '/actions', '/usage', '/settings', '/menu']) {
+      await page.goto(WEB + path);
+      await page.locator('main h1').first().waitFor();
+      await page.waitForLoadState('networkidle');
+      assert.equal(await page.evaluate(() => document.documentElement.dir), 'rtl');
+      await fits(page, path);
+    }
+    const first = await page.locator('.tabbar a').first().boundingBox();
+    assert.ok(first.x > PHONE.width / 2, 'the first tab sits on the right');
+  },
+
+  async 'signed-out visitors are sent away from app pages'({ page }) {
+    await page.goto(`${WEB}/tasks`);
+    await page.waitForURL('**/welcome');
+  },
+};
+
+async function login(page, email, password = PASSWORD) {
+  await page.goto(`${WEB}/login`);
+  await page.locator('input[type=email]').fill(email);
+  await page.locator('input[type=password]').fill(password);
+  await page.locator('button[type=submit]').click();
+  await page.waitForURL('**/home');
+}
+async function signedIn(page, options) {
+  const email = await createUser(supabase, options);
+  await login(page, email);
+  return email;
+}
+async function say(page, text) {
+  await page.locator('.composer textarea').fill(text);
+  await page.keyboard.press('Enter');
+}
+const answered = (page) => page.locator('.answer-tools').last().waitFor();
+async function fits(page, path) {
+  const [content, screen] = await page.evaluate(() => [
+    Math.max(document.documentElement.scrollWidth, ...[...document.querySelectorAll('h1, .button, .input, .composer, .surface')].map((e) => Math.max(e.getBoundingClientRect().right, innerWidth - e.getBoundingClientRect().left))),
+    innerWidth,
+  ]);
+  assert.ok(content <= screen + 1, `${path} is ${content}px wide on a ${screen}px screen`);
+}
+
+const filter = process.argv[2] ?? '';
+const queue = Object.entries(tests).filter(([name]) => name.includes(filter));
+const stop = await startStack(supabase);
+const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+let failures = 0;
+async function worker() {
+  for (let next = queue.shift(); next; next = queue.shift()) {
+    const [name, test] = next;
+    const context = await browser.newContext({ viewport: DESKTOP, locale: 'en-US', reducedMotion: 'reduce', permissions: ['microphone'] });
+    const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+    const problems = [];
+    page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
+    page.on('console', (m) => { if (m.type() === 'error' && /Content Security Policy|hydrat|React/i.test(m.text())) problems.push(m.text()); });
+    try {
+      await test({ page });
+      assert.deepEqual(problems, []);
+      console.log(`✓ ${name}`);
+    } catch (e) {
+      failures++;
+      console.log(`✗ ${name}\n  at ${page.url()}\n  ${String(e.message).split('\n').slice(0, 8).join('\n  ')}`);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name.replace(/\W+/g, '-')}.png` });
+    }
+    await context.close();
+  }
+}
+try {
+  await Promise.all(Array.from({ length: 3 }, worker));
+} finally {
+  await browser.close();
+  stop();
+}
+console.log(failures ? `${failures} failed` : 'All browser tests passed');
+process.exitCode = failures ? 1 : 0;
