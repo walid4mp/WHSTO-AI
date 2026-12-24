@@ -1,11 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Stack } from 'expo-router';
+import { router, Stack, type ErrorBoundaryProps } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError } from '@whsto/core';
 import { useCapabilities, useNotifications, useProfile, useUpdateProfile } from '@whsto/core/react';
-import { Txt } from '@/components/ui';
+import { Btn, Txt } from '@/components/ui';
 import { useNotificationPermission, useReminderDelivery } from '@/lib/notifications';
 import { timezone, useUi } from '@/lib/preferences';
 
@@ -20,6 +20,19 @@ function Notice() {
   const offline = error instanceof ApiError && error.code === 'offline';
   const text = offline ? t('app.offline') : can?.mock ? t('app.mock') : null;
   return text ? <View accessibilityLiveRegion="polite" style={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: insets.bottom + 6, backgroundColor: p.raised }}><Txt v="caption" style={{ textAlign: 'center' }}>{text}</Txt></View> : null;
+}
+
+/** Without this, an error while drawing any screen closes the whole app. */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  const { p, t } = useUi();
+  return (
+    <View style={{ flex: 1, justifyContent: 'center', gap: 16, padding: 24, backgroundColor: p.bg }}>
+      <Txt v="lead" w={600}>{t('error.screen')}</Txt>
+      <Txt v="caption" c="muted" selectable>{error.message}</Txt>
+      <Btn variant="primary" title={t('common.retry')} onPress={() => void retry()} />
+      <Btn title={t('nav.home')} onPress={() => { router.replace('/home'); void retry(); }} />
+    </View>
+  );
 }
 
 export default function AppLayout() {

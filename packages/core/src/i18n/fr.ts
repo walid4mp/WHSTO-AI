@@ -415,6 +415,7 @@ export const fr: Messages = {
   'settings.about': "À propos",
   'settings.version': "Version {v}",
   'settings.restart_rtl': "Redémarrez l'application pour finaliser le changement de sens.",
+  'error.screen': "Cet écran a rencontré un problème. Vos données sont intactes.",
   'error.offline': "Pas de connexion. Vérifiez votre réseau et réessayez.",
   'error.unauthorized': "Votre session a expiré. Reconnectez-vous.",
   'error.validation': "Certaines informations sont invalides. Vérifiez-les et réessayez.",

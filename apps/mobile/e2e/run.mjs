@@ -197,6 +197,10 @@ try {
     for (let next = chosen.shift(); next; next = chosen.shift()) {
       const [name, run] = next;
       const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-US', hasTouch: true, deviceScaleFactor: shots ? 2 : 1 });
+      // The phone's engine has nothing else in Intl; a screen that needs more must fail here too.
+      await context.addInitScript(() => {
+        for (const key of Object.getOwnPropertyNames(Intl)) if (!['DateTimeFormat', 'NumberFormat', 'Collator', 'getCanonicalLocales'].includes(key)) delete Intl[key];
+      });
       const page = await context.newPage();
       page.setDefaultTimeout(12_000);
       const problems = [];

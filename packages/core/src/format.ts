@@ -15,19 +15,25 @@ export function formatDate(iso: string | Date, locale: Locale) {
   const sameYear = d.getFullYear() === new Date().getFullYear();
   return new Intl.DateTimeFormat(tag(locale), { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) }).format(d);
 }
+// The phone's JavaScript engine has only DateTimeFormat, NumberFormat and Collator in Intl.
+// Anything else there throws, so relative days and size units are spelled out here.
+const DAYS: Record<Locale, readonly [string, string, string]> = {
+  ar: ['أمس', 'اليوم', 'غدًا'], en: ['Yesterday', 'Today', 'Tomorrow'], fr: ['Hier', 'Aujourd’hui', 'Demain'],
+};
+const UNITS: Record<Locale, { kb: string; mb: string }> = {
+  ar: { kb: 'كيلوبايت', mb: 'م.ب' }, en: { kb: 'kB', mb: 'MB' }, fr: { kb: 'ko', mb: 'Mo' },
+};
+
 /** "Today 14:30", "Yesterday 09:00", "12 Mar 18:00" */
 export function formatMoment(iso: string, locale: Locale, now = new Date()) {
   const d = new Date(iso);
-  const diff = dayDifference(d, now);
-  if (Math.abs(diff) > 1) return `${formatDate(d, locale)} ${formatTime(d, locale)}`;
-  const word = new Intl.RelativeTimeFormat(tag(locale), { numeric: 'auto' }).format(diff, 'day');
-  return `${word.charAt(0).toUpperCase()}${word.slice(1)} ${formatTime(d, locale)}`;
+  const day = DAYS[locale][dayDifference(d, now) + 1];
+  return `${day ?? formatDate(d, locale)} ${formatTime(d, locale)}`;
 }
 export function formatBytes(bytes: number, locale: Locale) {
   const mb = bytes >= 1024 * 1024;
-  return new Intl.NumberFormat(tag(locale), {
-    style: 'unit', unit: mb ? 'megabyte' : 'kilobyte', maximumFractionDigits: mb ? 1 : 0,
-  }).format(Math.max(1, bytes / (mb ? 1024 * 1024 : 1024)));
+  const number = new Intl.NumberFormat(tag(locale), { maximumFractionDigits: mb ? 1 : 0 }).format(Math.max(1, bytes / (mb ? 1024 * 1024 : 1024)));
+  return `${number} ${UNITS[locale][mb ? 'mb' : 'kb']}`;
 }
 
 export type TaskGroup = 'overdue' | 'today' | 'week' | 'later' | 'none' | 'done';

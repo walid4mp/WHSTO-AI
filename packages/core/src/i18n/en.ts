@@ -413,6 +413,7 @@ export const en = {
   'settings.about': "About",
   'settings.version': "Version {v}",
   'settings.restart_rtl': "Restart the app to finish switching direction.",
+  'error.screen': "This screen ran into a problem. Your data is safe.",
   'error.offline': "No connection. Check your network and try again.",
   'error.unauthorized': "Your session ended. Log in again.",
   'error.validation': "Some details aren't valid. Check them and try again.",

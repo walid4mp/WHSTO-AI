@@ -415,6 +415,7 @@ export const ar: Messages = {
   'settings.about': "حول التطبيق",
   'settings.version': "الإصدار {v}",
   'settings.restart_rtl': "أعد تشغيل التطبيق لإتمام تغيير الاتجاه.",
+  'error.screen': "حدث خلل في هذه الشاشة. بياناتك محفوظة.",
   'error.offline': "لا يوجد اتصال. تحقق من الشبكة وحاول مجدداً.",
   'error.unauthorized': "انتهت جلستك. سجّل الدخول مجدداً.",
   'error.validation': "بعض البيانات غير صحيحة. راجعها وحاول مجدداً.",

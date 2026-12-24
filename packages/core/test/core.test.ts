@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
-  arcPoint, chatRequestSchema, createApi, createTranslator, dictionaries, errorKey, groupTasks, isRtl, matchLocale,
+  arcPoint, chatRequestSchema, createApi, createTranslator, dictionaries, errorKey, formatBytes, formatMoment, groupTasks, isRtl, matchLocale,
   palettes, parseEventStream, reminderCreateSchema, speakable, uuid, type Task,
 } from '../src/index.ts';
 
@@ -28,6 +28,23 @@ describe('translations', () => {
   it('maps unknown errors to a general message', () => {
     expect(errorKey({ code: 'usage_limit' })).toBe('error.usage_limit');
     expect(errorKey(new Error('x'))).toBe('error.server_error');
+  });
+});
+
+describe('formatting on the phone engine', () => {
+  // Hermes has only these three constructors in Intl; using another one closes the app.
+  const phoneIntl = { DateTimeFormat: Intl.DateTimeFormat, NumberFormat: Intl.NumberFormat, Collator: Intl.Collator };
+  beforeAll(() => { vi.stubGlobal('Intl', phoneIntl); });
+  afterAll(() => { vi.unstubAllGlobals(); });
+  it('names nearby days and writes dates and sizes in every language', () => {
+    const now = new Date(2030, 4, 10, 12);
+    const at = (day: number) => formatMoment(new Date(2030, 4, day, 9, 5).toISOString(), 'en', now);
+    expect([at(9), at(10), at(11)].map((s) => s.split(' ')[0])).toEqual(['Yesterday', 'Today', 'Tomorrow']);
+    expect(at(12)).toMatch(/12/);
+    expect(at(8)).toMatch(/8/);
+    expect(formatMoment(now.toISOString(), 'ar', now)).toMatch(/^اليوم 12:00/);
+    expect(formatBytes(1.5 * 1024 * 1024, 'fr')).toBe('1,5 Mo');
+    expect(formatBytes(10, 'en')).toBe('1 kB');
   });
 });
 
