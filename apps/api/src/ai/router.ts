@@ -13,6 +13,8 @@ import {
 const CATALOG_TTL = 60_000;
 /** Longest silence allowed from a provider before moving on. Models may think for a while first. */
 const IDLE_TIMEOUT = 90_000;
+/** A model that just failed is tried last for this long. */
+const COOLDOWN = 3 * 60_000;
 
 /** Adding a provider: write an adapter, register it here, add its rows to ai_model_catalog. */
 export function createAdapters(config: Config): Map<string, ProviderAdapter> {
@@ -21,20 +23,21 @@ export function createAdapters(config: Config): Map<string, ProviderAdapter> {
   else {
     if (config.ANTHROPIC_API_KEY) adapters.push(createAnthropic(config.ANTHROPIC_API_KEY));
     if (config.OPENAI_API_KEY) adapters.push(createOpenAi(config.OPENAI_API_KEY, { baseURL: config.OPENAI_BASE_URL }));
-    // Free plans run out often. No retries: the next model answers sooner than a wait would.
+    // Free plans are often full or slow. The next model answers sooner than a retry or a long wait would.
+    const free = { retries: 0, patience: 12_000 };
     if (config.GEMINI_API_KEY) {
       adapters.push(createOpenAi(config.GEMINI_API_KEY, {
-        id: 'gemini', baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/', retries: 0, effort: true,
+        id: 'gemini', baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/', ...free, effort: true,
       }));
     }
     if (config.GROQ_API_KEY) {
       adapters.push(createOpenAi(config.GROQ_API_KEY, {
-        id: 'groq', baseURL: 'https://api.groq.com/openai/v1', retries: 0, maxTokens: 4000,
+        id: 'groq', baseURL: 'https://api.groq.com/openai/v1', ...free, maxTokens: 4000,
       }));
     }
     if (config.OPENROUTER_API_KEY) {
       adapters.push(createOpenAi(config.OPENROUTER_API_KEY, {
-        id: 'openrouter', baseURL: 'https://openrouter.ai/api/v1', retries: 0, maxTokens: 8000,
+        id: 'openrouter', baseURL: 'https://openrouter.ai/api/v1', ...free, maxTokens: 8000,
       }));
     }
     if (config.TAVILY_API_KEY) adapters.push(createTavily(config.TAVILY_API_KEY));
@@ -64,6 +67,7 @@ export class AiRouter {
   private readonly db: Db;
   private readonly adapters: Map<string, ProviderAdapter>;
   private readonly log: FastifyBaseLogger;
+  private readonly resting = new Map<string, number>();
   private catalog: { routes: Route[]; at: number } | null = null;
 
   constructor(db: Db, adapters: Map<string, ProviderAdapter>, log: FastifyBaseLogger) {
@@ -145,17 +149,22 @@ export class AiRouter {
       ...needs,
       vision: needs.vision || request.messages.some((m) => m.parts.some((p) => p.type === 'image')),
     });
+    const key = (r: Route) => `${r.provider}/${r.model}`;
+    const isResting = (r: Route) => (this.resting.get(key(r)) ?? 0) > Date.now();
+    const ordered = [...routes.filter((r) => !isResting(r)), ...routes.filter(isResting)];
     let failure: unknown;
-    for (const route of routes) {
+    for (const [position, route] of ordered.entries()) {
+      const adapter = this.adapters.get(route.provider)!;
+      const firstWait = position < ordered.length - 1 ? adapter.patience ?? IDLE_TIMEOUT : IDLE_TIMEOUT;
       const usage: TokenUsage = { input: 0, output: 0, cached: 0 };
       const startedAt = Date.now();
       const idle = new AbortController();
-      let timer = setTimeout(() => idle.abort(new Error('provider timed out')), IDLE_TIMEOUT);
+      let timer = setTimeout(() => idle.abort(new Error('provider timed out')), firstWait);
       let started = false;
       let error: unknown = null;
       let finished = false;
       try {
-        const stream = this.adapters.get(route.provider)!.streamText!(route.model, {
+        const stream = adapter.streamText!(route.model, {
           ...request, signal: AbortSignal.any([ctx.signal, idle.signal]),
         }, usage);
         for await (const event of stream) {
@@ -177,7 +186,9 @@ export class AiRouter {
       if (ctx.signal.aborted) throw error;
       failure = error;
       this.log.warn({ err: error, provider: route.provider, model: route.model, task: ctx.task }, 'AI provider failed');
-      if (started || (error instanceof AiError && error.code === 'ai_refused')) break;
+      if (error instanceof AiError && error.code === 'ai_refused') break;
+      this.resting.set(key(route), Date.now() + COOLDOWN);
+      if (started) break;
     }
     throw failure instanceof AiError ? new AppError(502, failure.code) : new AppError(502, 'ai_failed');
   }

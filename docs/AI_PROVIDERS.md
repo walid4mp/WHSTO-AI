@@ -13,17 +13,17 @@ Features ask the router (`apps/api/src/ai/router.ts`) for a capability. The tabl
 
 ## Status
 
-**No real provider call has been made in this project.** The free models' names come from their providers' pages, read in December 2026. The adapters follow the official SDKs and are tested with recorded responses and a simulator. Model names and prices, OpenAI's and Tavily's above all, must be checked against your account before launch: a wrong name makes the router fall back, and a wrong price makes the budget wrong.
+On 24 December 2026 the hosted API got real answers from Groq (chat, a proposed reminder, transcription), OpenRouter (chat) and `gemini-3.5-flash-lite` (titles). `gemini-3.8-flash` was over capacity or silent on every try. **Anthropic, OpenAI and Tavily have not been called for real.** The adapters follow the official SDKs and are tested with recorded responses and a simulator. Model names and prices, OpenAI's and Tavily's above all, must be checked against your account before launch: a wrong name makes the router fall back, and a wrong price makes the budget wrong.
 
 ## Free plans
 
 | Key | Serves | Get it from |
 |---|---|---|
-| `GEMINI_API_KEY` | Text and images: `gemini-3.8-flash`, `gemini-3.5-flash-lite` | <https://aistudio.google.com/apikey> |
+| `GEMINI_API_KEY` | Text and images: `gemini-3.8-flash`, `gemini-3.5-flash-lite` (also covers for the first when it is full) | <https://aistudio.google.com/apikey> |
 | `GROQ_API_KEY` | Speech to text: `whisper-large-v3-turbo`. Text: `openai/gpt-oss-120b`, short answers | <https://console.groq.com/keys> |
 | `OPENROUTER_API_KEY` | Text and images: `openrouter/free` picks a free model | <https://openrouter.ai/keys> |
 
-One is enough; with several, the next takes over when one runs out. Paid models come first when their keys are set.
+One is enough; with several, the next takes over when one runs out, returns an error or stays silent for 12 seconds. A model that failed is tried last for three minutes. Paid models come first when their keys are set.
 
 - **Limits are per key, shared by everyone using the app**, and change without notice. They suit a trial, not a public launch.
 - **Privacy:** on free plans the provider may use what is sent to improve its products. Read each provider's terms, tell your users, and move to a paid plan before handling private material.

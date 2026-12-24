@@ -87,6 +87,24 @@ describe('AI router', () => {
     await expect(router(db, slow).text(request(), ctx(controller.signal))).rejects.toThrow();
     expect(records).toMatchObject([{ status: 'aborted', output_tokens: 5 }]);
   });
+  it('leaves a silent provider early and tries it last for a while', async () => {
+    vi.useFakeTimers();
+    try {
+      const { db, records } = fakeDb();
+      const silent = adapter('first', async function* (_m, r) {
+        await new Promise((_, reject) => { r.signal.addEventListener('abort', () => reject(r.signal.reason)); });
+        yield { type: 'text', text: '' };
+      });
+      const ai = router(db, { ...silent, patience: 1000 }, says('second', 'ok'));
+      const answer = ai.text(request(), ctx());
+      await vi.advanceTimersByTimeAsync(1001);
+      expect(await answer).toBe('ok');
+      expect(await ai.text(request(), ctx())).toBe('ok');
+      expect(records.map((r) => r.provider)).toEqual(['first', 'second', 'second']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('prices cached input separately', () => {
     const route = { inputUsd: 4, outputUsd: 20, cachedUsd: 0.2, unitUsd: 0.01 } as Parameters<typeof costOf>[0];
     expect(costOf(route, { input: 1e6, output: 1e6, cached: 1e6 })).toBeCloseTo(24.21);

@@ -12,17 +12,20 @@ interface Options {
   retries?: number;
   /** Caps the answer, for services that count the reserved length against a per-minute limit. */
   maxTokens?: number;
+  /** See ProviderAdapter.patience. */
+  patience?: number;
   /** Sends the requested effort. Not every compatible service accepts it. */
   effort?: boolean;
 }
 /** Gemini signs its tool calls in `extra_content` and rejects the next turn without it. */
 interface Call { index: number; id: string; name: string; args: string; extra?: unknown }
 
-export function createOpenAi(apiKey: string, { id = 'openai', baseURL, retries = 2, maxTokens = Infinity, effort }: Options = {}): ProviderAdapter {
+export function createOpenAi(apiKey: string, { id = 'openai', baseURL, retries = 2, maxTokens = Infinity, effort, patience }: Options = {}): ProviderAdapter {
   const client = new OpenAI({ apiKey, maxRetries: retries, timeout: 120_000, ...(baseURL ? { baseURL } : {}) });
 
   return {
     id,
+    ...(patience ? { patience } : {}),
 
     async *streamText(model, request, usage) {
       const messages: ChatCompletionMessageParam[] = [

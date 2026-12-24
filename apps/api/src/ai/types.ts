@@ -34,6 +34,8 @@ export interface ProviderAdapter {
   readonly id: string;
   /** Reads PDF pages directly, including scans. */
   readonly nativePdf?: boolean;
+  /** Longest wait for the first output while another model is available, in milliseconds. */
+  readonly patience?: number;
   streamText?(model: string, request: TextRequest, usage: TokenUsage): AsyncGenerator<TextEvent>;
   transcribe?(model: string, audio: { data: Buffer; name: string; mime: string }, signal: AbortSignal): Promise<string>;
   speak?(model: string, text: string, signal: AbortSignal): Promise<{ data: Buffer; mime: string }>;
