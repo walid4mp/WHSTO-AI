@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { chatRequestSchema, type ActionType, type Conversation, type Message, type Source } from '@whsto/core';
+import { chatRequestSchema, reactionOnly, reactionReply, type ActionType, type Conversation, type Message, type Source } from '@whsto/core';
 import type { ToolSpec } from '../ai/types.ts';
 import { aiRateLimit, callContext, consume, release } from '../context.ts';
 import { ok } from '../db.ts';
@@ -29,9 +29,11 @@ export async function chatRoutes(app: FastifyInstance) {
     const { user } = request;
     const { db } = user;
 
+    // An emoji or an order for the character needs no AI model, so it costs nothing and always works.
+    const reaction = !body.regenerate && !body.attachment_ids.length ? reactionOnly(body.content) : null;
     // Everything that can be refused is refused here, as a normal HTTP error.
-    if (!await ai.can('text')) throw new AppError(503, 'ai_unavailable');
-    if (body.search && !await ai.can('search')) throw new AppError(503, 'ai_unavailable');
+    if (!reaction && !await ai.can('text')) throw new AppError(503, 'ai_unavailable');
+    if (!reaction && body.search && !await ai.can('search')) throw new AppError(503, 'ai_unavailable');
     let conversation: Conversation | null = body.conversation_id
       ? ok(await db.from('conversations').select(CONVERSATION).eq('id', body.conversation_id).single())
       : null;
@@ -41,7 +43,7 @@ export async function chatRoutes(app: FastifyInstance) {
       if (files.some((f) => f.kind === 'image') && !await ai.can('text', { vision: true })) throw new AppError(503, 'ai_unavailable');
     }
     const profile = ok(await db.from('profiles').select('display_name, memory_enabled').eq('id', user.id).single());
-    await consume(app, user.id, 'message');
+    if (!reaction) await consume(app, user.id, 'message');
 
     const isNew = !conversation;
     let userMessageId = body.request_id;
@@ -74,7 +76,7 @@ export async function chatRoutes(app: FastifyInstance) {
       // Moves the conversation to the top of the list.
       await db.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', conversation.id);
     } catch (error) {
-      await release(app, user.id, 'message');
+      if (!reaction) await release(app, user.id, 'message');
       if (isNew && conversation) await db.from('conversations').delete().eq('id', conversation.id);
       throw error;
     }
@@ -83,6 +85,15 @@ export async function chatRoutes(app: FastifyInstance) {
     const ctx = callContext(request, reply, 'chat');
     const stream = openStream(reply);
     stream.send({ type: 'start', conversation, user_message_id: userMessageId, assistant_id: assistant.id });
+
+    if (reaction) {
+      const content = reactionReply(reaction, body.content, body.locale);
+      const { error } = await admin.from('messages').update({ status: 'complete', content }).eq('id', assistant.id).eq('user_id', user.id);
+      if (error) request.log.error({ err: error }, 'could not save the answer');
+      stream.send({ type: 'delta', text: content });
+      stream.send({ type: 'done', status: 'complete' });
+      return stream.close();
+    }
 
     const titled = isNew && body.content
       ? ai.text({

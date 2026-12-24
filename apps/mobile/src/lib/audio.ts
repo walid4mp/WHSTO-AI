@@ -81,6 +81,7 @@ export const transcribe = async (api: Api, file: Upload) =>
   (await api.post<{ text: string }>('/v1/voice/transcribe', uploadForm(file, 'audio'))).text;
 
 const LANGUAGE: Record<Locale, string> = { ar: 'ar-SA', en: 'en-US', fr: 'fr-FR' };
+export const speechLanguage = (locale: Locale) => LANGUAGE[locale];
 
 /** Reads text aloud with the server's voice, or the device's own when none is connected. */
 export function useSpeaker(api: Api, serverVoice: boolean, locale: Locale) {

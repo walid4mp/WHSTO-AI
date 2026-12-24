@@ -7,10 +7,11 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
+    "test:reactions": "node test/reactions.browser.mjs",
     "pack": "node scripts/pack.mjs",
     "render": "node scripts/render.mjs",
     "build:site": "node scripts/site.mjs"
   },
-  "dependencies": { "three": "^0.180.0" },
+  "dependencies": { "@whsto/core": "*", "three": "^0.180.0" },
   "devDependencies": { "@gltf-transform/core": "^4.2.0", "@gltf-transform/extensions": "^4.2.0", "@gltf-transform/functions": "^4.2.0", "@types/three": "^0.180.0", "esbuild": "^0.25.0" }
 }

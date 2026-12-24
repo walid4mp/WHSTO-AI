@@ -77,6 +77,8 @@ export function speakable(markdown: string): string {
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, '')
     .replace(/[*_`#>|]/g, '')
+    // The character acts emoji out; a voice would read their names.
+    .replace(/\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u200d|\ufe0f/gu, '')
     .replace(/\n{2,}/g, '\n')
     .trim()
     .slice(0, 4000);

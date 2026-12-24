@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import ExcelJS from 'exceljs';
 import type { FastifyInstance } from 'fastify';
+import { reactionInAnswer, reactionReply, type StreamEvent } from '@whsto/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createMock } from '../../src/ai/providers/mock.ts';
 import type { TextRequest } from '../../src/ai/types.ts';
@@ -81,6 +82,29 @@ describe('profile', () => {
 });
 
 describe('chat', () => {
+  it('answers emoji and orders for the character without a model or a message from the allowance', async () => {
+    const mine = await createUser(url);
+    const textOf = (events: StreamEvent[]) => pick(events, 'delta').map((e) => e.text).join('');
+    const used = async () => (await mine.json('GET', '/v1/usage')).body;
+    const before = await used();
+    const calls = requests.length;
+    for (const [words, emoji] of [['😂', '😂'], ['ارقص', '💃'], ['Show me an angry emoji', '😡']] as const) {
+      const events = await mine.chat(words);
+      expect(textOf(events)).toContain(emoji);
+      expect(events.at(-1)).toMatchObject({ type: 'done', status: 'complete' });
+    }
+    expect(reactionInAnswer(textOf(await mine.chat('فاجئني')))).not.toBeNull();
+    expect(requests.length).toBe(calls);
+    expect(await used()).toEqual(before);
+    // It is saved like any other answer.
+    expect(textOf(await mine.chat('ارقص'))).toBe(reactionReply('dance', '', 'ar'));
+    const id = pick(await mine.chat('👏'), 'start')[0]!.conversation.id;
+    const saved = (await mine.json('GET', `/v1/conversations/${id}/messages`)).body.items;
+    expect(saved.map((m: { content: string }) => m.content)).toEqual([reactionReply('clap', '👏', 'en'), '👏']);
+    // With other words around it, the model answers and may react.
+    expect(reactionInAnswer(textOf(await mine.chat('I have good news 😂')))).toBe('party');
+    expect(requests.length).toBeGreaterThan(calls);
+  });
   it('streams, saves, continues and remembers the conversation', async () => {
     const first = await user.chat('Hello there');
     const id = pick(first, 'start')[0]!.conversation.id;

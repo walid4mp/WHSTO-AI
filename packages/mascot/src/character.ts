@@ -2,9 +2,11 @@ import {
   AnimationMixer, LoopOnce, LoopRepeat, MathUtils, Quaternion, Vector3,
   type AnimationAction, type AnimationClip, type Mesh, type MeshStandardMaterial, type Object3D,
 } from 'three';
-import { FACES, isLoop, type FaceShape, type MascotLoop, type MascotOnce, type MascotState } from './states.ts';
+import { Effects } from './effects.ts';
+import { ACTS, faceOf, isLoop, isReaction, SECONDS, type FaceShape, type MascotLoop, type MascotOnce, type MascotState } from './states.ts';
 
 const FADE = .32;
+const SHAPES: FaceShape[] = ['blink', 'happy', 'sad', 'closed', 'open', 'round', 'wide', 'angry', 'half', 'big', 'hide', 'up', 'side', 'smirk', 'cool'];
 const UP = new Vector3(0, 1, 0);
 const SIDE = new Vector3(1, 0, 0);
 const damp = (a: number, b: number, rate: number, dt: number) => MathUtils.damp(a, b, rate, dt);
@@ -29,6 +31,9 @@ export class Character {
   private clock = 0;
   private mouth: number | null = null;
   private pulse = 0;
+  /** Seconds since the current state began. */
+  private since = 0;
+  private effects: Effects;
 
   constructor(root: Object3D, clips: AnimationClip[]) {
     this.root = root;
@@ -45,6 +50,7 @@ export class Character {
       if (['glow', 'ice'].includes(material.name)) this.lights.push({ material, base: material.emissiveIntensity });
     });
     this.face = this.faces[0] ?? null;
+    this.effects = new Effects(root, this.head);
     this.play('idle', 0);
   }
   private faces: Mesh[] = [];
@@ -53,17 +59,21 @@ export class Character {
   set(state: MascotState) {
     if (isLoop(state)) {
       this.loop = state;
-      if (this.state === state || (!isLoop(this.state) && this.left > 0 && state === 'idle')) return;
+      // A reaction plays to its end; what the assistant does next waits for it.
+      if (this.state === state || (this.left > 0 && (state === 'idle' || isReaction(this.state)))) return;
       this.left = 0;
     } else {
-      this.left = this.actions.get(state)?.getClip().duration ?? 0;
+      this.left = SECONDS[state];
     }
     this.play(state, FADE);
   }
 
   private play(state: MascotState, fade: number) {
     this.state = state;
-    const next = this.actions.get(state);
+    this.since = 0;
+    const act = isReaction(state) ? ACTS[state] : null;
+    this.effects.play(act);
+    const next = this.actions.get(act?.clip ?? state);
     if (!next) return;
     const once = !isLoop(state);
     next.reset();
@@ -86,6 +96,7 @@ export class Character {
 
   update(dt: number) {
     this.clock += dt;
+    this.since += dt;
     if (this.left > 0) {
       this.left -= dt;
       // Start back a little early, so the fade ends when the clip does.
@@ -101,6 +112,7 @@ export class Character {
     this.mixer.update(dt);
     this.updateLook(dt);
     this.updateFace(dt);
+    this.effects.update(dt);
     const glow = this.state === 'think' ? 1.5 + Math.sin(this.clock * 5) * .9 : this.state === 'listen' ? 1.3 + Math.sin(this.clock * 3) * .5 : this.state === 'sleep' ? .35 : 1;
     this.pulse = damp(this.pulse, glow, 8, dt);
     for (const { material, base } of this.lights) material.emissiveIntensity = base * this.pulse;
@@ -110,7 +122,7 @@ export class Character {
   private turn = new Quaternion();
   private parent = new Quaternion();
   private updateLook(dt: number) {
-    const free = this.state === 'sleep' ? 0 : this.state === 'idle' || this.state === 'speak' ? 1 : .45;
+    const free = this.state === 'sleep' ? 0 : this.state === 'idle' || this.state === 'speak' ? 1 : isReaction(this.state) ? .2 : .45;
     this.look.x = damp(this.look.x, this.look.tx * free, 5, dt);
     this.look.y = damp(this.look.y, this.look.ty * free, 5, dt);
     for (const [bone, share] of [[this.neck, .3], [this.head, .7]] as const) {
@@ -130,7 +142,22 @@ export class Character {
 
   private updateFace(dt: number) {
     if (!this.face) return;
-    const want: Partial<Record<FaceShape, number>> = { ...FACES[this.state] };
+    const want: Partial<Record<FaceShape, number>> = { ...faceOf(this.state) };
+    const act = isReaction(this.state) ? ACTS[this.state] : null;
+    if (act?.flutter && want.open) {
+      const beat = .5 + .5 * Math.sin(this.since * act.flutter * Math.PI * 2);
+      want.open *= .35 + .65 * beat;
+    }
+    if (this.state === 'cool') {
+      // The glasses come down when the hand is there.
+      if (this.since < .7) want.cool = 0;
+    } else if (this.state === 'eyeRoll') {
+      const a = MathUtils.clamp((this.since - .3) / 1.4, 0, 1) * Math.PI * 2;
+      want.side = Math.sin(a);
+      want.up = (1 - Math.cos(a)) / 2 * 1.3;
+    } else if (this.state === 'kiss' && this.since > 1.1) {
+      want.round = 0;
+    }
     if (this.state === 'speak') {
       if (this.mouth !== null) {
         want.open = this.mouth;
@@ -147,11 +174,11 @@ export class Character {
       }
     }
     this.blinkIn -= dt;
-    if (this.blinkIn < 0 && !want.happy && !want.blink) {
+    if (this.blinkIn < 0 && !want.happy && !want.blink && !want.hide) {
       want.blink = 1;
       if (this.blinkIn < -.13) this.blinkIn = 1.8 + ((this.clock * 7.31) % 1) * 3.4;
     }
-    for (const key of ['blink', 'happy', 'sad', 'closed', 'open', 'round', 'wide'] as const) {
+    for (const key of SHAPES) {
       const rate = key === 'blink' && this.state !== 'sleep' ? 38 : ['open', 'round', 'closed'].includes(key) ? 22 : 11;
       this.shapes[key] = damp(this.shapes[key] ?? 0, want[key] ?? 0, rate, dt);
       for (const mesh of this.faces) {
@@ -163,6 +190,7 @@ export class Character {
 
   dispose() {
     this.mixer.stopAllAction();
+    this.effects.dispose();
     this.root.traverse((node) => {
       const mesh = node as Mesh;
       if (!mesh.isMesh) return;

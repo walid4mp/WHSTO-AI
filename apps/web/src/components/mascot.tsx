@@ -2,27 +2,29 @@
 import { AlarmClock, Eye, EyeOff, Files, Globe, ListTodo, MessageSquare, Mic, Minimize2, PenLine, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-import type { MessageKey } from '@whsto/core';
+import type { MessageKey, ReactionId } from '@whsto/core';
 import type { Mascot } from '@whsto/mascot/pictures';
 import { freeTop } from '@whsto/mascot/place';
-import { afterAnswer, isLoop, loopFor, onReact, type MascotState } from '@whsto/mascot/states';
+import { afterAnswer, isLoop, isReaction, loopFor, onReact, SECONDS, type MascotState } from '@whsto/mascot/states';
 import { asset } from '@/lib/base';
 import { usePreferences } from '@/lib/preferences';
 import { Button, Dialog, useToast } from './ui';
 
 type Load = (host: HTMLElement) => Promise<Mascot>;
 /** The code and the model load after the page, and nothing waits for them. */
-function useMascot(load: Load, state: MascotState) {
+function useMascot(load: Load, state: MascotState, onReady?: (shown: boolean) => void) {
   const host = useRef<HTMLDivElement>(null);
   const live = useRef<Mascot | null>(null);
   const wanted = useRef(state);
+  const ready = useRef(onReady);
   useEffect(() => {
     let gone = false;
     load(host.current!).then((mascot) => {
       if (gone) return mascot.dispose();
       live.current = mascot;
       mascot.set(wanted.current);
-    }, () => undefined);
+      ready.current?.(true);
+    }, () => ready.current?.(false));
     return () => {
       gone = true;
       live.current?.dispose();
@@ -34,7 +36,7 @@ function useMascot(load: Load, state: MascotState) {
     live.current?.set(state);
     if (!live.current) wanted.current = state;
   }, [state]);
-  useEffect(() => onReact((once) => live.current?.set(once)), []);
+  useEffect(() => onReact((once) => { if (live.current) live.current.set(once); else wanted.current = once; }), []);
   return host;
 }
 
@@ -54,6 +56,32 @@ function Stage({ state, className, pedestal = false }: { state: MascotState; cla
 }
 function Mini({ state }: { state: MascotState }) {
   return <div ref={useMascot(small, state)} className="mascot" data-state={state} aria-hidden="true" />;
+}
+
+/** Comes out over the chat to act a reaction, then leaves. Kept ready but not drawn in between, so the next one starts at once. */
+export function ReactionStage() {
+  const { mascot } = usePreferences();
+  // `n` counts the reactions, so asking for the same one twice shows it twice.
+  const [act, setAct] = useState<{ id: ReactionId; first: ReactionId; n: number; shown: boolean } | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => onReact((state) => {
+    if (isReaction(state)) setAct((now) => ({ id: state, first: now?.first ?? state, n: (now?.n ?? 0) + 1, shown: true }));
+  }), []);
+  const { id, n } = act ?? {};
+  useEffect(() => {
+    if (!id || !loaded) return;
+    const timer = setTimeout(() => setAct((now) => now && { ...now, shown: false }), SECONDS[id] * 1000);
+    return () => clearTimeout(timer);
+  }, [id, n, loaded]);
+  if (!mascot || !act) return null;
+  return (
+    <div className="reaction-stage" data-reaction={act.shown ? act.id : undefined} aria-hidden="true">
+      <ReactionActor first={act.first} onReady={(ok) => (ok ? setLoaded(true) : setAct(null))} />
+    </div>
+  );
+}
+function ReactionActor({ first, onReady }: { first: ReactionId; onReady: (shown: boolean) => void }) {
+  return <div ref={useMascot(plain, first, onReady)} className="mascot" />;
 }
 
 /** Beside the title of a chat: thinks, writes, reads aloud, and reacts to how the answer ended. */

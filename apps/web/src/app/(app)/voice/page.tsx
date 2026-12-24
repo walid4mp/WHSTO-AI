@@ -3,8 +3,10 @@ import { Mic, MicOff, PhoneOff, Send, SkipForward } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { errorKey } from '@whsto/core';
 import { useApi, useCapabilities, useChat } from '@whsto/core/react';
+import { react } from '@whsto/mascot/states';
 import { VoiceArc, type VoiceState } from '@/components/arc';
 import { MascotStage } from '@/components/mascot';
+import { useReactionSound } from '@/components/reactions';
 import { Button, Empty, PageHeader } from '@/components/ui';
 import { transcribe, useRecorder, useSpeaker } from '@/lib/audio';
 import { timezone, usePreferences } from '@/lib/preferences';
@@ -15,12 +17,13 @@ export default function VoicePage() {
   const { t, locale } = usePreferences();
   const { data: can } = useCapabilities();
   const api = useApi();
-  const chat = useChat({ conversationId: null, locale, timezone: timezone() });
+  const chat = useChat({ conversationId: null, locale, timezone: timezone(), onReaction: react });
   const recorder = useRecorder();
   const speaker = useSpeaker(api, can?.tts ?? false, locale);
   const [state, setState] = useState<VoiceState>('idle');
   const [muted, setMuted] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  useReactionSound({ quiet: true, hush: state === 'listening' });
   const active = useRef(false);
   useEffect(() => () => { active.current = false; }, []);
 

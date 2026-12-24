@@ -3,11 +3,11 @@ import { Image } from 'expo-image';
 import { router, usePathname } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Pressable, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
-import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, ZoomIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { radius, type MessageKey } from '@whsto/core';
+import { radius, type MessageKey, type ReactionId } from '@whsto/core';
 import { freeTop } from '@whsto/mascot/place';
-import { afterAnswer, isLoop, loopFor, onReact, SECONDS, type MascotOnce, type MascotState } from '@whsto/mascot/states';
+import { afterAnswer, isLoop, isReaction, loopFor, onReact, SECONDS, type MascotOnce, type MascotState } from '@whsto/mascot/states';
 import { useUi } from '@/lib/preferences';
 import { AlarmClock, Eye, EyeOff, Files, Globe, ListTodo, MessageSquare, Mic, Minimize2, PenLine } from './icons';
 import { MINI, WHOLE, type Films } from './mascot-films';
@@ -21,7 +21,8 @@ function useActing(state: MascotState): MascotState {
   if (asked !== state) {
     setAsked(state);
     if (!isLoop(state)) setOnce(state);
-    else if (state !== 'idle') setOnce(null);
+    // A reaction plays to its end; what the assistant does next waits for it.
+    else if (state !== 'idle') setOnce((now) => (now && isReaction(now) ? now : null));
   }
   useEffect(() => onReact(setOnce), []);
   useEffect(() => {
@@ -64,6 +65,30 @@ export function MascotView({ state, height }: { state: MascotState; height: numb
   const fits = Math.min(height, (useWindowDimensions().height - 400) / 2);
   if (!mascot || typing || fits < 80) return null;
   return <Animated.View entering={FadeIn.duration(500)} style={{ alignItems: 'center' }}><Film films={WHOLE} state={state} height={fits} width={fits * 320 / 360} /></Animated.View>;
+}
+
+/** Comes out over the chat to act a reaction, then leaves. */
+export function ReactionStage() {
+  const { p, mascot } = useUi();
+  const [act, setAct] = useState<{ id: ReactionId; n: number } | null>(null);
+  const typing = useKeyboardOpen();
+  const calm = useReducedMotion();
+  const { height } = useWindowDimensions();
+  useEffect(() => onReact((state) => { if (isReaction(state)) setAct((now) => ({ id: state, n: (now?.n ?? 0) + 1 })); }), []);
+  useEffect(() => {
+    if (!act) return;
+    const timer = setTimeout(() => setAct(null), SECONDS[act.id] * 1000);
+    return () => clearTimeout(timer);
+  }, [act]);
+  if (!mascot || !act) return null;
+  const tall = typing ? 170 : Math.min(300, height * 0.36);
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', bottom: '100%', left: 0, right: 0, alignItems: 'center', zIndex: 5 }}>
+      <Animated.View key={act.n} testID={`reaction-${act.id}`} entering={calm ? FadeIn : ZoomIn.duration(220)} exiting={FadeOut.duration(180)} style={{ borderRadius: tall / 2, backgroundColor: `${p.bg}d9`, paddingHorizontal: 14 }}>
+        <Image source={WHOLE[act.id]![calm ? 1 : 0]} style={{ height: tall, width: tall * 320 / 360 }} contentFit="contain" cachePolicy="none" accessibilityLabel={act.id} />
+      </Animated.View>
+    </View>
+  );
 }
 
 /** In the chat's title bar: thinks, writes, reads aloud, and reacts to how the answer ended. */

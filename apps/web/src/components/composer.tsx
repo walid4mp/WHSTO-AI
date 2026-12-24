@@ -6,6 +6,7 @@ import { useApi, useCapabilities, useUploadFile, type SendInput } from '@whsto/c
 import { transcribe, useRecorder } from '@/lib/audio';
 import { prepareFile } from '@/lib/browser';
 import { usePreferences } from '@/lib/preferences';
+import { ReactionPicker } from './reactions';
 import { IconButton, useToast } from './ui';
 
 const MAX_ATTACHMENTS = 8;
@@ -154,6 +155,7 @@ export function Composer({ onSend, busy = false, onStop, large, placeholder, ini
         <input ref={picker} type="file" hidden multiple accept={FILE_ACCEPT} data-testid="composer-file"
           onChange={(e) => { if (e.target.files) void files.add([...e.target.files]); e.target.value = ''; }} />
         <IconButton label={t('chat.attach')} icon={Paperclip} onClick={() => { if (picker.current) { picker.current.accept = FILE_ACCEPT; picker.current.click(); } }} />
+        <ReactionPicker disabled={busy} onPick={(emoji) => onSend({ content: emoji })} />
         {can?.search ? (
           <button type="button" className="composer-toggle" aria-pressed={search} aria-label={t('chat.web')} onClick={() => setSearch(!search)}>
             <Globe size={18} aria-hidden="true" /><span>{t('chat.web')}</span>

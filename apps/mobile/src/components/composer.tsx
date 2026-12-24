@@ -6,8 +6,9 @@ import { useApi, useCapabilities, useUploadFile, type SendInput } from '@whsto/c
 import { MicrophoneDenied, transcribe, useRecorder } from '@/lib/audio';
 import { pickFiles, pickImages, takePhoto, type Picked } from '@/lib/pick';
 import { useUi } from '@/lib/preferences';
-import { ArrowUp, Camera, FileText, Globe, Image as Photo, Mic, Paperclip, Square, X } from './icons';
+import { ArrowUp, Camera, FileText, Globe, Image as Photo, Mic, Paperclip, SmilePlus, Square, X } from './icons';
 import { Btn, fontFor, IconBtn, inputDirection, Sheet, Txt, useToast } from './ui';
+import { ReactionSheet } from './reactions';
 import { Solid } from './tap';
 
 const MAX_ATTACHMENTS = 8;
@@ -61,6 +62,7 @@ export function Composer({ onSend, busy = false, onStop, large, placeholder, ini
   const [text, setText] = useState(initial?.content ?? '');
   const [search, setSearch] = useState(initial?.search ?? false);
   const [choosing, setChoosing] = useState(false);
+  const [reacting, setReacting] = useState(false);
   const [focused, setFocused] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const recorder = useRecorder();
@@ -112,6 +114,7 @@ export function Composer({ onSend, busy = false, onStop, large, placeholder, ini
       />
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <IconBtn label={t('chat.attach')} icon={Paperclip} onPress={() => setChoosing(true)} />
+        <IconBtn label={t('reaction.open')} icon={SmilePlus} disabled={busy} onPress={() => setReacting(true)} />
         {can?.search ? <IconBtn label={t('chat.web')} icon={Globe} on={search} onPress={() => setSearch(!search)} /> : null}
         <View style={{ flex: 1 }} />
         {can?.stt ? (transcribing ? <ActivityIndicator color={p.violet} style={{ width: 42 }} />
@@ -119,6 +122,7 @@ export function Composer({ onSend, busy = false, onStop, large, placeholder, ini
         <View style={{ width: 6 }} />
         {busy && onStop ? <IconBtn solid label={t('common.stop')} icon={Square} onPress={onStop} /> : <IconBtn solid label={t('common.send')} icon={ArrowUp} disabled={!ready} onPress={submit} />}
       </View>
+      {reacting ? <ReactionSheet onClose={() => setReacting(false)} onPick={(emoji) => onSend({ content: emoji })} /> : null}
       {choosing ? (
         <Sheet title={t('chat.attach')} onClose={() => setChoosing(false)}>
           {can?.vision ? <Btn icon={Photo} title={t('chat.attach_photo')} onPress={choose(() => pickImages(MAX_ATTACHMENTS))} /> : null}

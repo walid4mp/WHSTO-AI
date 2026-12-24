@@ -4,3 +4,4 @@ export * from './types.ts';
 export * from './api.ts';
 export * from './format.ts';
 export * from './i18n/index.ts';
+export * from './reactions.ts';

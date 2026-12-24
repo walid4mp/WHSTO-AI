@@ -5,7 +5,7 @@ import type { ProviderAdapter } from '../types.ts';
  * Simulator for development and tests. It never pretends to be a model: every answer says it is
  * simulated, and the API reports `mock: true` so the apps show a banner.
  * Keywords in the last user message trigger specific behaviour: "task", "remind", "remember",
- * "draft", "search", "slow", "fail".
+ * "draft", "search", "slow", "fail", "good news" (answers with an emoji for the character).
  */
 export function createMock(): ProviderAdapter {
   return {
@@ -35,6 +35,11 @@ export function createMock(): ProviderAdapter {
       for (const [name, input] of calls) {
         yield { type: 'tool', name };
         await request.onTool?.(name, input);
+      }
+
+      if (asked.includes('good news')) {
+        yield { type: 'text', text: 'Simulated answer. Congratulations! 🥳' };
+        return;
       }
 
       const images = last.parts.filter((p) => p.type === 'image').length;

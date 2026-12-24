@@ -10,7 +10,7 @@ import { Download, LogOut, Trash2, Upload } from '@/components/icons';
 import { Btn, Choice, Input, Item, QueryView, Row, Screen, Sheet, SheetActions, Toggle, Txt, useToast } from '@/components/ui';
 import { forgetDevice } from '@/lib/notifications';
 import { pickImages } from '@/lib/pick';
-import { useUi } from '@/lib/preferences';
+import { REACTION_SOUNDS, useUi } from '@/lib/preferences';
 import { supabase } from '@/lib/supabase';
 
 export default function Settings() {
@@ -24,7 +24,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 function Sections({ profile }: { profile: Profile }) {
-  const { p, t, theme, setTheme, locale, join, mascot, setMascot } = useUi();
+  const { p, t, theme, setTheme, locale, join, mascot, setMascot, reactionSound, setReactionSound } = useUi();
   const api = useApi();
   const toast = useToast();
   const queries = useQueryClient();
@@ -71,6 +71,7 @@ function Sections({ profile }: { profile: Profile }) {
         <SavedLanguage current={locale} />
         <Toggle label={t('mascot.show')} value={mascot} onChange={setMascot} />
         <Txt v="caption" c="muted">{t('mascot.show_hint')}</Txt>
+        {mascot ? <Choice label={t('reaction.sound')} value={reactionSound} onChange={setReactionSound} options={REACTION_SOUNDS.map((value) => ({ value, label: t(`reaction.sound_${value}`) }))} /> : null}
       </Section>
       <Section title={join(t('nav.reminders'), t('nav.memory'))}>
         <Toggle label={t('settings.notifications')} value={toggled('notifications_enabled')} onChange={(v) => update.mutate({ notifications_enabled: v }, { onError: toast.error })} />

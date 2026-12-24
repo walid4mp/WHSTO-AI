@@ -4,10 +4,12 @@ import { ActivityIndicator, FlatList, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Message } from '@whsto/core';
 import { useApi, useCapabilities, useChat } from '@whsto/core/react';
+import { react } from '@whsto/mascot/states';
 import { ChatMenu } from '@/components/chat-menu';
 import { Composer } from '@/components/composer';
-import { ChatMascot, MascotView } from '@/components/mascot';
+import { ChatMascot, MascotView, ReactionStage } from '@/components/mascot';
 import { AssistantMessage, UserMessage } from '@/components/message';
+import { useReactionSound } from '@/components/reactions';
 import { Empty, ErrorState, Screen, Skeleton, Txt, useToast } from '@/components/ui';
 import { useSpeaker } from '@/lib/audio';
 import { peekPendingChat, setPendingChat } from '@/lib/pending-chat';
@@ -21,7 +23,8 @@ export default function Chat() {
   const { data: can } = useCapabilities();
   // A new chat keeps this screen; its id lives here instead of the address, so the answer keeps streaming.
   const [id, setId] = useState(params.c ?? null);
-  const chat = useChat({ conversationId: id, locale, timezone: timezone(), onCreated: setId });
+  const chat = useChat({ conversationId: id, locale, timezone: timezone(), onCreated: setId, onReaction: react });
+  useReactionSound();
   const [draft] = useState(peekPendingChat);
   const sent = useRef(false);
   const { send, regenerate } = chat;
@@ -66,6 +69,7 @@ export default function Chat() {
           />
         )}
       <View style={{ paddingBottom: Math.max(insets.bottom, 10), gap: 6 }}>
+        <ReactionStage />
         <Composer placeholder={t('chat.placeholder')} busy={chat.busy} onStop={chat.stop} initial={draft && !draft.send ? draft : null} onSend={(input) => void send(input)} />
         <Txt v="caption" c="muted" style={{ textAlign: 'center' }}>{t('chat.disclaimer')}</Txt>
       </View>

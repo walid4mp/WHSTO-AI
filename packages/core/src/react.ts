@@ -6,6 +6,7 @@ import { createContext, createElement, useCallback, useContext, useEffect, useRe
 import type { Api } from './api.ts';
 import { ApiError } from './api.ts';
 import { uuid } from './format.ts';
+import { reactionIn, reactionInAnswer, type ReactionId } from './reactions.ts';
 import type {
   ActionLog, ActionProposal, AppNotification, Attachment, Capabilities, Conversation, Doc, Locale, Memory, Message,
   Page, Profile, Reminder, Session, Source, StreamEvent, Task, Usage,
@@ -167,6 +168,8 @@ export function useChat(options: {
   locale: Locale;
   timezone: string;
   onCreated?: (id: string) => void;
+  /** The character should act this out: the person sent it, or the answer did. */
+  onReaction?: (id: ReactionId) => void;
 }) {
   const { conversationId, locale, timezone } = options;
   const api = useApi();
@@ -181,8 +184,10 @@ export function useChat(options: {
   const controller = useRef<AbortController | null>(null);
   const run = useRef(0);
   const onCreated = useRef(options.onCreated);
+  const onReaction = useRef(options.onReaction);
   useEffect(() => {
     onCreated.current = options.onCreated;
+    onReaction.current = options.onReaction;
   });
 
   const load = useCallback(async (id: string, before: string | null) => {
@@ -220,7 +225,7 @@ export function useChat(options: {
     );
   }, [conversationId, load]);
 
-  const request = useCallback(async (body: Record<string, unknown>, assistant: Message): Promise<string | null> => {
+  const request = useCallback(async (body: Record<string, unknown>, assistant: Message, reacted: ReactionId | null = null): Promise<string | null> => {
     const mine = run.current;
     const live = () => run.current === mine;
     const abort = new AbortController();
@@ -272,6 +277,8 @@ export function useChat(options: {
 
     try {
       for await (const event of api.stream('/v1/chat', { ...body, locale, timezone }, abort.signal)) handle(event);
+      const back = live() ? reactionInAnswer(text) : null;
+      if (back && back !== reacted) onReaction.current?.(back);
       return text;
     } catch (e) {
       batch.flush();
@@ -297,6 +304,8 @@ export function useChat(options: {
   const send = useCallback((input: SendInput) => {
     const id = uuid();
     const assistant = blank('assistant', uuid());
+    const reaction = reactionIn(input.content);
+    if (reaction) onReaction.current?.(reaction);
     setMessages((list) => [...list, { ...blank('user', id), content: input.content, attachments: input.attachments ?? [] }, assistant]);
     return request({
       request_id: id,
@@ -305,7 +314,7 @@ export function useChat(options: {
       attachment_ids: (input.attachments ?? []).map((a) => a.id),
       search: input.search ?? false,
       voice: input.voice ?? false,
-    }, assistant);
+    }, assistant, reaction);
   }, [request]);
 
   const regenerate = useCallback(() => {

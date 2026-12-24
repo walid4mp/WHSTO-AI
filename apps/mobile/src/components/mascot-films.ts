@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Metro finds pictures through require() */
-import type { MascotState } from '@whsto/mascot/states';
+import type { MascotState, SoundName } from '@whsto/mascot/states';
 
 /* The same model as on the web, rendered to animated pictures: a phone draws them for a fraction of the battery 3D takes.
    Metro needs every file spelled out. Each pair is the film and the still for people who ask for less motion. */
@@ -14,6 +14,31 @@ export const WHOLE: Films = {
   excited: [require('@whsto/mascot/assets/excited.webp'), require('@whsto/mascot/assets/excited-still.webp')],
   sad: [require('@whsto/mascot/assets/sad.webp'), require('@whsto/mascot/assets/sad-still.webp')],
   thumbsUp: [require('@whsto/mascot/assets/thumbsUp.webp'), require('@whsto/mascot/assets/thumbsUp-still.webp')],
+  laugh: [require('@whsto/mascot/assets/laugh.webp'), require('@whsto/mascot/assets/laugh-still.webp')],
+  roll: [require('@whsto/mascot/assets/roll.webp'), require('@whsto/mascot/assets/roll-still.webp')],
+  sob: [require('@whsto/mascot/assets/sob.webp'), require('@whsto/mascot/assets/sob-still.webp')],
+  tear: [require('@whsto/mascot/assets/tear.webp'), require('@whsto/mascot/assets/tear-still.webp')],
+  angry: [require('@whsto/mascot/assets/angry.webp'), require('@whsto/mascot/assets/angry-still.webp')],
+  heartEyes: [require('@whsto/mascot/assets/heartEyes.webp'), require('@whsto/mascot/assets/heartEyes-still.webp')],
+  adore: [require('@whsto/mascot/assets/adore.webp'), require('@whsto/mascot/assets/adore-still.webp')],
+  kiss: [require('@whsto/mascot/assets/kiss.webp'), require('@whsto/mascot/assets/kiss-still.webp')],
+  cool: [require('@whsto/mascot/assets/cool.webp'), require('@whsto/mascot/assets/cool-still.webp')],
+  ponder: [require('@whsto/mascot/assets/ponder.webp'), require('@whsto/mascot/assets/ponder-still.webp')],
+  doze: [require('@whsto/mascot/assets/doze.webp'), require('@whsto/mascot/assets/doze-still.webp')],
+  shock: [require('@whsto/mascot/assets/shock.webp'), require('@whsto/mascot/assets/shock-still.webp')],
+  party: [require('@whsto/mascot/assets/party.webp'), require('@whsto/mascot/assets/party-still.webp')],
+  hug: [require('@whsto/mascot/assets/hug.webp'), require('@whsto/mascot/assets/hug-still.webp')],
+  plead: [require('@whsto/mascot/assets/plead.webp'), require('@whsto/mascot/assets/plead-still.webp')],
+  smirk: [require('@whsto/mascot/assets/smirk.webp'), require('@whsto/mascot/assets/smirk-still.webp')],
+  eyeRoll: [require('@whsto/mascot/assets/eyeRoll.webp'), require('@whsto/mascot/assets/eyeRoll-still.webp')],
+  starry: [require('@whsto/mascot/assets/starry.webp'), require('@whsto/mascot/assets/starry-still.webp')],
+  greet: [require('@whsto/mascot/assets/greet.webp'), require('@whsto/mascot/assets/greet-still.webp')],
+  love: [require('@whsto/mascot/assets/love.webp'), require('@whsto/mascot/assets/love-still.webp')],
+  fire: [require('@whsto/mascot/assets/fire.webp'), require('@whsto/mascot/assets/fire-still.webp')],
+  approve: [require('@whsto/mascot/assets/approve.webp'), require('@whsto/mascot/assets/approve-still.webp')],
+  disapprove: [require('@whsto/mascot/assets/disapprove.webp'), require('@whsto/mascot/assets/disapprove-still.webp')],
+  clap: [require('@whsto/mascot/assets/clap.webp'), require('@whsto/mascot/assets/clap-still.webp')],
+  dance: [require('@whsto/mascot/assets/dance.webp'), require('@whsto/mascot/assets/dance-still.webp')],
 };
 export const MINI: Films = {
   idle: [require('@whsto/mascot/assets/mini-idle.webp'), require('@whsto/mascot/assets/mini-idle-still.webp')],
@@ -24,4 +49,30 @@ export const MINI: Films = {
   sad: [require('@whsto/mascot/assets/mini-sad.webp'), require('@whsto/mascot/assets/mini-sad-still.webp')],
   walk: [require('@whsto/mascot/assets/mini-walk.webp'), require('@whsto/mascot/assets/mini-walk-still.webp')],
   sleep: [require('@whsto/mascot/assets/mini-sleep.webp'), require('@whsto/mascot/assets/mini-sleep-still.webp')],
+};
+export const SOUNDS: Record<SoundName, number> = {
+  laugh: require('@whsto/mascot/assets/sound-laugh.mp3'),
+  giggle: require('@whsto/mascot/assets/sound-giggle.mp3'),
+  sob: require('@whsto/mascot/assets/sound-sob.mp3'),
+  sniff: require('@whsto/mascot/assets/sound-sniff.mp3'),
+  stomp: require('@whsto/mascot/assets/sound-stomp.mp3'),
+  dreamy: require('@whsto/mascot/assets/sound-dreamy.mp3'),
+  warm: require('@whsto/mascot/assets/sound-warm.mp3'),
+  kiss: require('@whsto/mascot/assets/sound-kiss.mp3'),
+  cool: require('@whsto/mascot/assets/sound-cool.mp3'),
+  hmm: require('@whsto/mascot/assets/sound-hmm.mp3'),
+  snore: require('@whsto/mascot/assets/sound-snore.mp3'),
+  gasp: require('@whsto/mascot/assets/sound-gasp.mp3'),
+  party: require('@whsto/mascot/assets/sound-party.mp3'),
+  please: require('@whsto/mascot/assets/sound-please.mp3'),
+  sly: require('@whsto/mascot/assets/sound-sly.mp3'),
+  sigh: require('@whsto/mascot/assets/sound-sigh.mp3'),
+  tada: require('@whsto/mascot/assets/sound-tada.mp3'),
+  hello: require('@whsto/mascot/assets/sound-hello.mp3'),
+  heart: require('@whsto/mascot/assets/sound-heart.mp3'),
+  fire: require('@whsto/mascot/assets/sound-fire.mp3'),
+  yes: require('@whsto/mascot/assets/sound-yes.mp3'),
+  no: require('@whsto/mascot/assets/sound-no.mp3'),
+  clap: require('@whsto/mascot/assets/sound-clap.mp3'),
+  dance: require('@whsto/mascot/assets/sound-dance.mp3'),
 };

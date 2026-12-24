@@ -2,28 +2,32 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { AnimationClip, Group, Object3D, Quaternion, QuaternionKeyframeTrack } from 'three';
+import { AnimationClip, Group, InstancedMesh, Matrix4, Object3D, Quaternion, QuaternionKeyframeTrack } from 'three';
+import { REACTION_IDS } from '@whsto/core/reactions';
 import { Character } from '../src/character.ts';
 import { freeTop } from '../src/place.ts';
-import { afterAnswer, isLoop, loopFor, LOOPS, ONCE, SECONDS } from '../src/states.ts';
+import { ACTS, afterAnswer, isLoop, loopFor, LOOPS, ONCE, SECONDS } from '../src/states.ts';
 
 const assets = path.join(import.meta.dirname, '../assets');
 
 test('the model has a clip for every state, a skeleton and the face shapes', () => {
   const glb = readFileSync(path.join(assets, 'mascot.glb'));
   const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString());
-  assert.deepEqual(json.animations.map((a: { name: string }) => a.name).sort(), [...LOOPS, ...ONCE].sort());
+  const clips = REACTION_IDS.map((id) => ACTS[id].clip);
+  assert.deepEqual(json.animations.map((a: { name: string }) => a.name).sort(), [...new Set([...LOOPS, ...ONCE, ...clips])].sort());
   assert.ok(json.skins.length);
-  assert.ok(json.meshes.some((m: { extras?: { targetNames?: string[] } }) => ['blink', 'open', 'round', 'closed', 'happy', 'sad', 'wide'].every((s) => m.extras?.targetNames?.includes(s))));
+  const shapes = new Set(json.meshes.flatMap((m: { extras?: { targetNames?: string[] } }) => m.extras?.targetNames ?? []));
+  for (const s of ['blink', 'open', 'round', 'closed', 'happy', 'sad', 'wide', ...REACTION_IDS.flatMap((id) => Object.keys(ACTS[id].face))]) assert.ok(shapes.has(s), s);
   // Clip lengths and the seconds the pictures use must agree.
-  for (const state of ONCE) {
-    const clip = json.animations.find((a: { name: string }) => a.name === state);
+  for (const state of [...ONCE, ...REACTION_IDS]) {
+    const name = state in ACTS ? ACTS[state as keyof typeof ACTS].clip : state;
+    const clip = json.animations.find((a: { name: string }) => a.name === name);
     const length = Math.max(...clip.samplers.map((s: { input: number }) => json.accessors[s.input].max[0]));
     assert.ok(Math.abs(length - SECONDS[state]) < .15, `${state} lasts ${length}`);
   }
 });
 test('every state has an animated and a still picture', () => {
-  for (const state of [...LOOPS, ...ONCE]) for (const end of ['', '-still']) assert.ok(existsSync(path.join(assets, `${state}${end}.webp`)), state + end);
+  for (const state of [...LOOPS, ...ONCE, ...REACTION_IDS]) for (const end of ['', '-still']) assert.ok(existsSync(path.join(assets, `${state}${end}.webp`)), state + end);
 });
 test('what the assistant is doing picks the animation', () => {
   assert.equal(loopFor({}), 'idle');
@@ -42,8 +46,8 @@ function puppet() {
   head.name = 'head';
   root.add(neck.add(head));
   // One key: a pose that never changes, which three.js writes only once.
-  const clips = [...LOOPS, ...ONCE].map((name) => new AnimationClip(name, name in SECONDS ? 1 : 2, [new QuaternionKeyframeTrack('head.quaternion', [0], [0, 0, 0, 1])]));
-  return { character: new Character(root, clips), head };
+  const clips = [...new Set([...LOOPS, ...ONCE, ...REACTION_IDS.map((id) => ACTS[id].clip)])].map((name) => new AnimationClip(name, name in SECONDS ? 1 : 2, [new QuaternionKeyframeTrack('head.quaternion', [0], [0, 0, 0, 1])]));
+  return { character: new Character(root, clips), head, root };
 }
 test('looking to the side settles at an angle instead of turning for ever', () => {
   const { character, head } = puppet();
@@ -57,7 +61,7 @@ test('a one-off plays once and returns to the loop asked for last', () => {
   character.set('think');
   character.set('thumbsUp');
   assert.equal(character.state, 'thumbsUp');
-  for (let i = 0; i < 70; i++) character.update(1 / 60);
+  for (let i = 0; i < 150; i++) character.update(1 / 60);
   assert.equal(character.state, 'think');
 });
 
@@ -67,4 +71,38 @@ test('the small assistant finds a place beside controls, or none', () => {
   assert.equal(freeTop(700, area, [{ top: 740, bottom: 790 }]), 660);
   assert.equal(freeTop(300, area, [{ top: 310, bottom: 330 }]), 332);
   assert.equal(freeTop(300, area, [{ top: 0, bottom: 900 }]), null);
+});
+
+test('every reaction has a sound of its own and an effect or tears', () => {
+  for (const id of REACTION_IDS) {
+    assert.ok(readFileSync(path.join(assets, `sound-${ACTS[id].sound}.mp3`)).length > 4000, id);
+    assert.ok(ACTS[id].bursts.length || ACTS[id].tears, id);
+  }
+});
+test('a reaction plays to its end even when the assistant moves on', () => {
+  const { character } = puppet();
+  character.set('hug');
+  character.set('think');
+  assert.equal(character.state, 'hug');
+  for (let i = 0; i < 60 * 3.3; i++) character.update(1 / 60);
+  assert.equal(character.state, 'think');
+});
+test('effects appear, move, and are gone when the reaction ends', () => {
+  // Node has no canvas, so only the solid shapes are checked here; the browser test covers the drawn ones.
+  const { character, root } = puppet();
+  character.set('love');
+  const swarms: InstancedMesh[] = [];
+  const places = () => {
+    root.traverse((o) => { if (o instanceof InstancedMesh && !swarms.includes(o)) swarms.push(o); });
+    const m = new Matrix4();
+    return swarms.flatMap((s) => (s.visible ? Array.from({ length: s.count }, (_, i) => { s.getMatrixAt(i, m); return m.elements.slice(); }) : [])).filter((e) => Math.hypot(e[0]!, e[1]!, e[2]!) > .01);
+  };
+  for (let i = 0; i < 60; i++) character.update(1 / 60);
+  const before = places();
+  character.update(.1);
+  assert.ok(before.length >= 4, `${before.length} hearts`);
+  assert.notDeepEqual(places(), before);
+  for (let i = 0; i < 60 * 3; i++) character.update(1 / 60);
+  assert.equal(places().length, 0);
+  assert.equal(character.state, 'idle');
 });

@@ -9,7 +9,7 @@ import { Avatar } from '@/components/shell';
 import { Button, Dialog, Field, PageHeader, QueryView, Segmented, Switch, useToast } from '@/components/ui';
 import { pageUrl } from '@/lib/base';
 import { prepareFile, saveBlob } from '@/lib/browser';
-import { usePreferences } from '@/lib/preferences';
+import { REACTION_SOUNDS, usePreferences } from '@/lib/preferences';
 import { supabase } from '@/lib/supabase';
 
 function deviceName(agent: string | null): string | null {
@@ -31,7 +31,7 @@ export default function SettingsPage() {
 }
 
 function Sections({ profile }: { profile: Profile }) {
-  const { t, locale, theme, setLocale, setTheme, mascot, setMascot } = usePreferences();
+  const { t, locale, theme, setLocale, setTheme, mascot, setMascot, reactionSound, setReactionSound } = usePreferences();
   const api = useApi();
   const toast = useToast();
   const queries = useQueryClient();
@@ -79,6 +79,12 @@ function Sections({ profile }: { profile: Profile }) {
         </div>
         <Switch label={t('mascot.show')} checked={mascot} onChange={setMascot} />
         <p className="muted">{t('mascot.show_hint')}</p>
+        {mascot ? (
+          <div className="setting"><span>{t('reaction.sound')}</span>
+            <Segmented label={t('reaction.sound')} value={reactionSound} onChange={setReactionSound}
+              options={REACTION_SOUNDS.map((value) => ({ value, label: t(`reaction.sound_${value}`) }))} />
+          </div>
+        ) : null}
       </section>
 
       <section className="settings-section">

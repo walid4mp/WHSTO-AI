@@ -2,9 +2,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createTranslator, isRtl, LOCALES, matchLocale, type Locale, type Profile, type Translate } from '@whsto/core';
 
-import { LOCALE_KEY, MASCOT_KEY, THEME_KEY } from './preferences-boot';
+import { LOCALE_KEY, MASCOT_KEY, REACTION_KEY, THEME_KEY } from './preferences-boot';
 
 type Theme = Profile['theme'];
+export const REACTION_SOUNDS = ['off', 'on', 'voice'] as const;
+type ReactionSound = (typeof REACTION_SOUNDS)[number];
 interface Preferences {
   t: Translate;
   locale: Locale;
@@ -15,6 +17,9 @@ interface Preferences {
   /** Whether the character is shown on this device. */
   mascot: boolean;
   setMascot: (shown: boolean) => void;
+  /** What a reaction of the character sounds like on this device. */
+  reactionSound: ReactionSound;
+  setReactionSound: (value: ReactionSound) => void;
 }
 const Context = createContext<Preferences | null>(null);
 
@@ -66,7 +71,12 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     store(MASCOT_KEY, shown ? 'on' : 'off');
     setMascotState(shown);
   }, []);
-  const value = useMemo(() => ({ t: createTranslator(locale), locale, rtl: isRtl(locale), theme, setLocale, setTheme, mascot, setMascot }), [locale, theme, setLocale, setTheme, mascot, setMascot]);
+  const [reactionSound, setReactionSoundState] = useState<ReactionSound>(() => stored(REACTION_KEY, REACTION_SOUNDS) ?? 'on');
+  const setReactionSound = useCallback((next: ReactionSound) => {
+    store(REACTION_KEY, next);
+    setReactionSoundState(next);
+  }, []);
+  const value = useMemo(() => ({ t: createTranslator(locale), locale, rtl: isRtl(locale), theme, setLocale, setTheme, mascot, setMascot, reactionSound, setReactionSound }), [locale, theme, setLocale, setTheme, mascot, setMascot, reactionSound, setReactionSound]);
   return <Context value={value}>{children}</Context>;
 }
 export function usePreferences(): Preferences {

@@ -39,6 +39,7 @@ export { default as MicOff } from 'lucide-react-native/icons/mic-off';
 export { default as Newspaper } from 'lucide-react-native/icons/newspaper';
 export { default as NotebookPen } from 'lucide-react-native/icons/notebook-pen';
 export { default as Paperclip } from 'lucide-react-native/icons/paperclip';
+export { default as SmilePlus } from 'lucide-react-native/icons/smile-plus';
 export { default as Pause } from 'lucide-react-native/icons/pause';
 export { default as PenLine } from 'lucide-react-native/icons/pen-line';
 export { default as Pencil } from 'lucide-react-native/icons/pencil';

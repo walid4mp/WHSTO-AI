@@ -140,7 +140,7 @@ for name, (parent, head, tail) in BONES.items():
 bpy.ops.object.mode_set(mode='OBJECT')
 
 # ---------------------------------------------------------------- mesh building
-SHAPES = ['blink', 'happy', 'sad', 'closed', 'open', 'round', 'wide']
+SHAPES = ['blink', 'happy', 'sad', 'closed', 'open', 'round', 'wide', 'angry', 'half', 'big', 'hide', 'up', 'side', 'smirk', 'cool']
 
 
 class Part:
@@ -176,7 +176,7 @@ class Part:
                     g.add([i], w[bone], 'REPLACE')
         if self.keys:
             ob.shape_key_add(name='Basis')
-            for k in SHAPES:
+            for k in (k for k in SHAPES if k in self.keys):
                 key = ob.shape_key_add(name=k, from_mix=False)
                 key.value = 0
                 for i, p in self.keys.get(k, {}).items():
@@ -415,7 +415,7 @@ body.f[-n_rim:] = [[i + len(body.v) - n_rim for i in q] for q in tube(rim, .056,
 EX, EZ, ERX, ERZ = .405, 2.93, .165, .205
 
 
-def eye(s, mat, cx, cz, rx, rz, lift, bulge, rings=8, n=28, hide=()):
+def eye(s, mat, cx, cz, rx, rz, lift, bulge, rings=8, n=28, hide=(), roll=0.0):
     def flat(k, u, v):
         a = u * 2 * pi
         r = max(v, .001)
@@ -428,21 +428,33 @@ def eye(s, mat, cx, cz, rx, rz, lift, bulge, rings=8, n=28, hide=()):
         elif k == 'sad':
             # Lids that lean outwards and down.
             pz = min(pz, EZ + .1 - (px - EX) * .55)
-        if k in hide:
+        elif k == 'angry':
+            # Lids that lean inwards and down.
+            pz = min(pz, EZ + .07 + (px - EX) * .7)
+        elif k == 'half':
+            pz = min(pz, EZ + .035)
+        elif k == 'big':
+            px, pz = EX + (px - EX) * 1.22, EZ + (pz - EZ) * 1.24
+        elif k == 'up':
+            pz += roll
+        elif k == 'side':
+            # Both eyes towards the character's left.
+            px += roll * s * .8
+        if k in hide or k == 'hide':
             px, pz, up = cx, cz, -.05
         return on_face(s * px, pz, up)
 
     def make(k):
         return grid(lambda u, v: flat(k, u, v), n, rings, close_u=True, flip=s > 0)
     v, f = make('')
-    face.add(v, f, mat, 'head', {k: make(k)[0] for k in ('blink', 'happy', 'sad')})
+    face.add(v, f, mat, 'head', {k: make(k)[0] for k in ('blink', 'happy', 'sad', 'angry', 'half', 'big', 'hide', *(('up', 'side') if roll else ()))})
 
 
 for s in (1, -1):
     eye(s, 'eye', EX, EZ, ERX, ERZ, .02, .045)
-    eye(s, 'iris', EX, EZ - .085, ERX * .74, ERZ * .47, .052, .012, 4, 20, hide=('blink', 'happy'))
-    eye(s, 'eye', EX, EZ - .02, ERX * .7, ERZ * .56, .064, .008, 4, 20, hide=('blink', 'happy'))
-    eye(s, 'white', EX + (.03 if s > 0 else -.03) * s, EZ + .095, .042, .048, .075, .008, 3, 14, hide=('blink', 'happy'))
+    eye(s, 'iris', EX, EZ - .085, ERX * .74, ERZ * .47, .052, .012, 4, 20, hide=('blink', 'happy'), roll=.1)
+    eye(s, 'eye', EX, EZ - .02, ERX * .7, ERZ * .56, .064, .008, 4, 20, hide=('blink', 'happy'), roll=.09)
+    eye(s, 'white', EX + (.03 if s > 0 else -.03) * s, EZ + .095, .042, .048, .075, .008, 3, 14, hide=('blink', 'happy'), roll=.05)
     for k in (0, 1):
         z = 2.655 - k * .055
         x = .6 - k * .012
@@ -456,7 +468,8 @@ MZ = 2.70
 def lips(k):
     """Half width, corner height, upper lip at the middle, lower lip at the middle."""
     return {'': (.165, .055, .02, -.115), 'closed': (.15, .04, -.028, -.05), 'open': (.17, .05, .035, -.2),
-            'round': (.075, 0, .07, -.095), 'wide': (.2, .06, .025, -.075), 'sad': (.14, -.07, .035, .008)}[k]
+            'round': (.075, 0, .07, -.095), 'wide': (.2, .06, .025, -.075), 'sad': (.14, -.07, .035, .008),
+            'angry': (.17, -.075, .045, -.045), 'smirk': (.15, .045, -.02, -.045)}[k]
 
 
 def mouth_fn(k, inset=0.0, lower_from=None, lift=.02):
@@ -469,6 +482,8 @@ def mouth_fn(k, inset=0.0, lower_from=None, lift=.02):
         hi, lo = corner + (top - corner) * curve, corner + (low - corner) * (1 - abs(x) ** 3)
         if k == 'round':
             hi, lo = .07 * math.sqrt(max(0, 1 - x * x)), -.095 * math.sqrt(max(0, 1 - x * x))
+        if k == 'smirk':
+            hi, lo = hi + x * .05 + x * x * .01, lo + x * .05 + x * x * .01
         thick = .012 * round_ends
         hi, lo = hi + thick, lo - thick
         if lower_from is not None:
@@ -482,7 +497,7 @@ def mouth_fn(k, inset=0.0, lower_from=None, lift=.02):
 
 for mat, tongue, lift in (('mouth', None, .02), ('tongue', True, .027)):
     v, f = grid(mouth_fn('', lower_from=tongue, lift=lift), 26, 6)
-    face.add(v, f, mat, 'head', {k: grid(mouth_fn(k, lower_from=tongue, lift=lift), 26, 6)[0] for k in ('closed', 'open', 'round', 'wide', 'sad')})
+    face.add(v, f, mat, 'head', {k: grid(mouth_fn(k, lower_from=tongue, lift=lift), 26, 6)[0] for k in ('closed', 'open', 'round', 'wide', 'sad', 'angry', 'smirk')})
 
 # Headphones
 for s in (1, -1):
@@ -538,30 +553,35 @@ body.add(gem, [[0, 3, 4], [3, 2, 4], [2, 1, 4], [1, 0, 4]], 'glow', 'head')
 frame = [tilt @ Vector((x * 1.12, -(CR + .035), .215 + z * 1.12)) for x, z in ((0, .11), (.075, 0), (0, -.11), (-.075, 0))]
 body.add(*tube(frame, .013, 8, closed=True), 'gold', 'head')
 
-# Sunglasses, pushed up on the forehead
-GT = Matrix.Translation(Vector((0, 0, 0)))
+# Sunglasses, pushed up on the forehead. The shape key `cool` brings them down over the eyes.
+shades = Part('shades')
 
 
-def glasses(x, y, lift):
-    """The glasses' own flat plane bent around the forehead."""
+def glasses(x, y, lift, down=False):
+    """The glasses' own flat plane bent around the forehead, or around the face."""
+    if down:
+        z = EZ + .02 + y * .95
+        return Vector((x, head_y(min(abs(x), .98), z) - lift - .075, z))
     z = 3.43 + y * .86
     k = 1 - abs(x / (HR[0] + .1)) ** HN - abs((z - .1 - HC.z) / (HR[2] + .12)) ** HN
     front = -(HR[1] + .1) * max(k, .02) ** (1 / HN)
     return Vector((x, front - lift + .02 + max(0, y) * -.1, z))
 
 
+def worn(make, mat):
+    v, f = make(False)
+    shades.add(v, f, mat, 'head', {'cool': make(True)[0]})
+
+
 for s in (1, -1):
-    def lens_edge(a, k=1.0):
+    def lens_edge(a, k=1.0, s=s):
         x, y = spow(cos(a), .42) * .335 * k, spow(sin(a), .42) * .205 * k
         return s * (.45 + x * (1 + .1 * y)), y + x * .05
 
-    ring = [glasses(*lens_edge(2 * pi * i / 48), .03) for i in range(48)]
-    body.add(*tube(ring, .038, 10, closed=True), 'black', 'head')
-    v, f = grid(lambda u, w: glasses(*lens_edge(u * 2 * pi, max(w, .001)), .03 + .02 * (1 - w * w)), 48, 6, close_u=True, flip=s > 0)
-    body.add(v, f, 'lens', 'head')
-    temple = curve_through([glasses(s * .8, .13, .02), (s * 1.0, -.62, 3.5), (s * 1.12, -.3, 3.42), (s * 1.12, .05, 3.3)], 14)
-    body.add(*tube(temple, .036, 8, squash=((0, 0, 1), 1.5)), 'black', 'head')
-body.add(*tube([glasses(x, .07 - x * x * 1.5, .045) for x in (-.13, -.06, 0, .06, .13)], .03, 8), 'black', 'head')
+    worn(lambda d: tube([glasses(*lens_edge(2 * pi * i / 48), .03, d) for i in range(48)], .038, 10, closed=True), 'black')
+    worn(lambda d, s=s: grid(lambda u, w: glasses(*lens_edge(u * 2 * pi, max(w, .001)), .03 + .02 * (1 - w * w), d), 48, 6, close_u=True, flip=s > 0), 'lens')
+    worn(lambda d, s=s: tube(curve_through([glasses(s * .8, .13, .02, d), (s * 1.08, -.55, 3.05) if d else (s * 1.0, -.62, 3.5), (s * 1.12, -.3, 3.05 if d else 3.42), (s * 1.12, .05, 3.0 if d else 3.3)], 14), .036, 8, squash=((0, 0, 1), 1.5)), 'black')
+worn(lambda d: tube([glasses(x, .07 - x * x * 1.5, .045, d) for x in (-.13, -.06, 0, .06, .13)], .03, 8), 'black')
 
 # ---------------------------------------------------------------- torso
 SQ = .8
@@ -788,6 +808,7 @@ for tag, s in (('L', 1), ('R', -1)):
 
 body.build()
 face.build()
+shades.build()
 
 # ---------------------------------------------------------------- animation clips
 # A pose turns bones around the character's own axes, whatever way each bone lies in the rest pose.

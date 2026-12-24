@@ -4,9 +4,11 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Message } from '@whsto/core';
 import { useApi, useCapabilities, useChat } from '@whsto/core/react';
+import { react } from '@whsto/mascot/states';
 import { ChatMenu } from '@/components/chat-actions';
 import { Composer } from '@/components/composer';
-import { ChatMascot, MascotStage } from '@/components/mascot';
+import { ChatMascot, MascotStage, ReactionStage } from '@/components/mascot';
+import { useReactionSound } from '@/components/reactions';
 import { AssistantMessage, UserMessage } from '@/components/message';
 import { Button, Empty, ErrorState, IconButton, Skeleton, useToast } from '@/components/ui';
 import { pageUrl } from '@/lib/base';
@@ -21,7 +23,8 @@ export default function ChatPage() {
   const id = useSearchParams().get('c');
   const { data: can } = useCapabilities();
   // Keeps this page mounted while its new chat gets an address, so the answer keeps streaming.
-  const chat = useChat({ conversationId: id, locale, timezone: timezone(), onCreated: (created) => window.history.replaceState(null, '', pageUrl(`/chat?c=${created}`)) });
+  const chat = useChat({ conversationId: id, locale, timezone: timezone(), onReaction: react, onCreated: (created) => window.history.replaceState(null, '', pageUrl(`/chat?c=${created}`)) });
+  useReactionSound();
   const [draft, setDraft] = useState(peekPendingChat);
   const sent = useRef(false);
   const { send } = chat;
@@ -87,6 +90,7 @@ export default function ChatPage() {
         </div>
       </div>
       <div className="chat-foot">
+        <ReactionStage />
         {!following ? <IconButton className="jump" label={t('chat.scroll_down')} icon={ArrowDown} onClick={() => { setFollowing(true); toEnd(); }} /> : null}
         <Composer
           key={id ? 'existing' : 'new'} placeholder={t('chat.placeholder')} busy={chat.busy} onStop={chat.stop}

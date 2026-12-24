@@ -9,6 +9,8 @@ import {
 } from '@whsto/core';
 
 type Theme = Profile['theme'];
+export const REACTION_SOUNDS = ['off', 'on', 'voice'] as const;
+type ReactionSound = (typeof REACTION_SOUNDS)[number];
 interface Preferences {
   t: Translate;
   locale: Locale;
@@ -24,11 +26,15 @@ interface Preferences {
   /** Whether the character is shown on this phone. */
   mascot: boolean;
   setMascot: (shown: boolean) => void;
+  /** What a reaction of the character sounds like on this phone. */
+  reactionSound: ReactionSound;
+  setReactionSound: (value: ReactionSound) => void;
 }
 const Context = createContext<Preferences | null>(null);
 const LOCALE_KEY = 'whsto.locale';
 const THEME_KEY = 'whsto.theme';
 const MASCOT_KEY = 'whsto.mascot';
+const REACTION_KEY = 'whsto.reaction-sound';
 
 /** The layout direction belongs to the native side and changes only when the app reloads. */
 function applyDirection(rtl: boolean): boolean {
@@ -47,13 +53,15 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale | null>(null);
   const [theme, setThemeState] = useState<Theme>('dark');
   const [mascot, setMascotState] = useState(true);
+  const [reactionSound, setReactionSoundState] = useState<ReactionSound>('on');
 
   useEffect(() => {
-    void AsyncStorage.multiGet([LOCALE_KEY, THEME_KEY, MASCOT_KEY]).catch(() => []).then((saved) => {
-      const [language, appearance, character] = saved.map(([, value]) => value);
+    void AsyncStorage.multiGet([LOCALE_KEY, THEME_KEY, MASCOT_KEY, REACTION_KEY]).catch(() => []).then((saved) => {
+      const [language, appearance, character, sound] = saved.map(([, value]) => value);
       const next = LOCALES.find((l) => l === language) ?? matchLocale(getLocales().map((l) => l.languageTag));
       if (appearance === 'light' || appearance === 'system') setThemeState(appearance);
       if (character === 'off') setMascotState(false);
+      setReactionSoundState(REACTION_SOUNDS.find((x) => x === sound) ?? 'on');
       // First launch in a right-to-left language on a left-to-right phone.
       if (applyDirection(isRtl(next))) void AsyncStorage.setItem(LOCALE_KEY, next).then(() => reloadAppAsync());
       setLocaleState(next);
@@ -77,10 +85,14 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     void AsyncStorage.setItem(MASCOT_KEY, shown ? 'on' : 'off');
     setMascotState(shown);
   }, []);
+  const setReactionSound = useCallback((next: ReactionSound) => {
+    void AsyncStorage.setItem(REACTION_KEY, next);
+    setReactionSoundState(next);
+  }, []);
   const value = useMemo(() => (locale ? {
-    t: createTranslator(locale), locale, rtl: isRtl(locale), theme, scheme, p: palettes[scheme], setLocale, setTheme, mascot, setMascot,
+    t: createTranslator(locale), locale, rtl: isRtl(locale), theme, scheme, p: palettes[scheme], setLocale, setTheme, mascot, setMascot, reactionSound, setReactionSound,
     join: (...parts: string[]) => parts.join(locale === 'ar' ? '، ' : ', '),
-  } : null), [locale, theme, scheme, setLocale, setTheme, mascot, setMascot]);
+  } : null), [locale, theme, scheme, setLocale, setTheme, mascot, setMascot, reactionSound, setReactionSound]);
   return value ? <Context.Provider value={value}>{children}</Context.Provider> : null;
 }
 export function useUi(): Preferences {

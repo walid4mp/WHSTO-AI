@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { errorKey } from '@whsto/core';
 import { useApi, useCapabilities, useChat } from '@whsto/core/react';
+import { react } from '@whsto/mascot/states';
 import { VoiceArc, type VoiceState } from '@/components/arc';
 import { Mic, MicOff, PhoneOff, Send, SkipForward } from '@/components/icons';
 import { MascotView } from '@/components/mascot';
 import { messageError } from '@/components/message';
+import { useReactionSound } from '@/components/reactions';
 import { Btn, Empty, Row, Screen, Surface, Txt } from '@/components/ui';
 import { MicrophoneDenied, transcribe, useRecorder, useSpeaker } from '@/lib/audio';
 import { timezone, useUi } from '@/lib/preferences';
@@ -16,12 +18,13 @@ export default function Voice() {
   const { t, locale } = useUi();
   const { data: can } = useCapabilities();
   const api = useApi();
-  const chat = useChat({ conversationId: null, locale, timezone: timezone() });
+  const chat = useChat({ conversationId: null, locale, timezone: timezone(), onReaction: react });
   const recorder = useRecorder();
   const speaker = useSpeaker(api, can?.tts ?? false, locale);
   const [state, setState] = useState<VoiceState>('idle');
   const [muted, setMuted] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  useReactionSound({ quiet: true, hush: state === 'listening' });
   const active = useRef(false);
   useEffect(() => () => { active.current = false; }, []);
 

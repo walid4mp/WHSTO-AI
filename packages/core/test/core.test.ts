@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   arcPoint, chatRequestSchema, createApi, createTranslator, dictionaries, errorKey, formatBytes, formatMoment, groupTasks, isRtl, matchLocale,
-  palettes, parseEventStream, reminderCreateSchema, speakable, uuid, type Task,
+  palettes, parseEventStream, reactionEmoji, REACTION_IDS, reactionIn, reactionInAnswer, reactionOnly, reactionReply, REACTIONS, reminderCreateSchema, speakable, uuid, type Task,
 } from '../src/index.ts';
 
 const streamOf = (...chunks: Uint8Array[]) => new ReadableStream<Uint8Array>({
@@ -110,5 +110,49 @@ describe('colors', () => {
       }
     }
     expect(contrast(p.onAccent, p.violet)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('reactions', () => {
+  it('knows the 25 emoji of the brief, each with its own reaction', () => {
+    const brief = ['😂', '🤣', '😭', '😢', '😡', '😍', '🥰', '😘', '😎', '🤔', '😴', '😱', '🥳', '🤗', '🥺', '😏', '🙄', '🤩', '👋', '❤️', '🔥', '👍', '👎', '👏', '💃'];
+    const found = brief.map((emoji) => reactionOnly(emoji));
+    expect(found).not.toContain(null);
+    expect(new Set(found).size).toBe(25);
+    expect([...found].sort()).toEqual([...REACTION_IDS].sort());
+  });
+  it('gives no emoji or word to two reactions', () => {
+    const all = REACTION_IDS.flatMap((id) => [...REACTIONS[id].emoji, ...REACTIONS[id].words]);
+    expect(all.filter((x, i) => all.indexOf(x) !== i)).toEqual([]);
+  });
+  it('ignores skin tones and variants', () => {
+    expect(['👍🏽', '👋🏿', '💃🏼', '❤'].map((e) => reactionIn(e))).toEqual(['approve', 'greet', 'dance', 'love']);
+  });
+  it.each([
+    ['Show me your laughing face', 'laugh'], ['Send me a heart', 'love'], ['Cry', 'sob'], ['Laugh!', 'laugh'], ['Give me a kiss', 'kiss'], ['Celebrate', 'party'],
+    ['Dance with emojis', 'dance'], ['Show me an angry emoji', 'angry'], ['Can you please clap for me?', 'clap'], ['roll your eyes', 'eyeRoll'],
+    ['أرني وجهك الضاحك', 'laugh'], ['أرسل لي قلباً', 'love'], ['ابكِ', 'sob'], ['اضحك', 'laugh'], ['أعطني قبلة', 'kiss'], ['احتفل', 'party'], ['ارقص من فضلك', 'dance'], ['أرني إيموجي غاضب', 'angry'], ['صفّق لي', 'clap'],
+    ['Montre-moi ton visage fâché', 'angry'], ['Envoie-moi un cœur', 'love'], ['Pleure', 'sob'], ['Fais-moi un bisou', 'kiss'], ['Danse avec des emojis', 'dance'], ['Fais la fête !', 'party'],
+  ])('understands "%s"', (words, id) => {
+    expect(reactionIn(words)).toBe(id);
+    expect(reactionOnly(words)).toBe(id);
+  });
+  it('leaves other messages alone', () => {
+    for (const words of ['Write about dance', 'I am sad', 'sad', 'حزين', 'How do I cry less?', 'ما معنى ضحك؟', 'love', 'What is a heart attack?', 'fire the employee', 'لا ترقص', 'pizza 🍕', '🍕', '']) expect(reactionIn(words), words).toBeNull();
+    // Acts at once, but the words around the emoji still need a real answer.
+    expect([reactionIn('I passed my exam 🎉'), reactionOnly('I passed my exam 🎉')]).toEqual(['party', null]);
+  });
+  it('surprises only where the server chooses', () => {
+    expect(['Surprise me', 'فاجئني', 'Surprends-moi !'].map((w) => reactionOnly(w, () => 'hug'))).toEqual(['hug', 'hug', 'hug']);
+    expect(reactionIn('Surprise me')).toBeNull();
+    expect(REACTION_IDS).toContain(reactionOnly('Surprise me'));
+  });
+  it('answers in words that lead to the same reaction, and never speaks the emoji', () => {
+    for (const id of REACTION_IDS) for (const locale of ['ar', 'en', 'fr'] as const) {
+      const reply = reactionReply(id, '', locale);
+      expect(reactionInAnswer(reply)).toBe(id);
+      expect(speakable(reply)).toBe(REACTIONS[id].say[locale]);
+      expect(reactionOnly(reactionEmoji(id))).toBe(id);
+    }
   });
 });

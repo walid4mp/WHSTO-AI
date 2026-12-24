@@ -76,6 +76,13 @@ const SPEECH_LANG: Record<Locale, string> = { ar: 'ar-SA', en: 'en-US', fr: 'fr-
 const scriptLocale = (text: string, fallback: Locale): Locale =>
   /[\u0600-\u06FF]/.test(text) ? 'ar' : fallback === 'ar' ? 'en' : fallback;
 
+/** Text for the device's own voice. */
+export function speechFor(text: string, locale: Locale): SpeechSynthesisUtterance {
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = SPEECH_LANG[scriptLocale(text, locale)];
+  return utterance;
+}
+
 /** Reads text aloud with the server's voice, or the device's own when none is connected. */
 export function useSpeaker(api: Api, serverVoice: boolean, locale: Locale) {
   const [speaking, setSpeaking] = useState(false);
@@ -105,8 +112,7 @@ export function useSpeaker(api: Api, serverVoice: boolean, locale: Locale) {
         player.pause();
         URL.revokeObjectURL(url);
       } else if ('speechSynthesis' in window) {
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = SPEECH_LANG[scriptLocale(text, locale)];
+        const utterance = speechFor(text, locale);
         utterance.onend = utterance.onerror = () => done();
         speechSynthesis.cancel();
         speechSynthesis.speak(utterance);

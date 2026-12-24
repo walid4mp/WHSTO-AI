@@ -1,5 +1,5 @@
 import type { View } from './stage.ts';
-import { isLoop, SECONDS, type MascotLoop, type MascotOnce, type MascotState } from './states.ts';
+import { isLoop, isReaction, SECONDS, type MascotLoop, type MascotOnce, type MascotState } from './states.ts';
 
 export interface MascotOptions {
   /** Folder with mascot.glb and the pictures. */
@@ -40,8 +40,10 @@ export class Pictures implements Mascot {
   private img = new Image();
   private timer = 0;
   private assets: string;
+  private mini: boolean;
 
   constructor(host: HTMLElement, options: MascotOptions) {
+    this.mini = options.mini ?? false;
     this.assets = `${options.assets}/${options.mini ? 'mini-' : ''}`;
     this.img.alt = '';
     this.img.className = 'mascot-image';
@@ -55,9 +57,11 @@ export class Pictures implements Mascot {
     this.img.src = `${this.assets}${state}${reducedMotion() ? '-still' : ''}.webp`;
   }
   set(state: MascotState) {
+    // The small head has no films of the emoji reactions; those play on the full character.
+    if (this.mini && isReaction(state)) return;
     if (isLoop(state)) {
       this.loop = state;
-      if (this.state === state || (!isLoop(this.state) && state === 'idle')) return;
+      if (this.state === state || (!isLoop(this.state) && (state === 'idle' || isReaction(this.state)))) return;
       clearTimeout(this.timer);
     } else {
       clearTimeout(this.timer);
