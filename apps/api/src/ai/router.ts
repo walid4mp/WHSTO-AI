@@ -20,7 +20,23 @@ export function createAdapters(config: Config): Map<string, ProviderAdapter> {
   if (config.AI_MOCK) adapters.push(createMock());
   else {
     if (config.ANTHROPIC_API_KEY) adapters.push(createAnthropic(config.ANTHROPIC_API_KEY));
-    if (config.OPENAI_API_KEY) adapters.push(createOpenAi(config.OPENAI_API_KEY, config.OPENAI_BASE_URL));
+    if (config.OPENAI_API_KEY) adapters.push(createOpenAi(config.OPENAI_API_KEY, { baseURL: config.OPENAI_BASE_URL }));
+    // Free plans run out often. No retries: the next model answers sooner than a wait would.
+    if (config.GEMINI_API_KEY) {
+      adapters.push(createOpenAi(config.GEMINI_API_KEY, {
+        id: 'gemini', baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/', retries: 0, effort: true,
+      }));
+    }
+    if (config.GROQ_API_KEY) {
+      adapters.push(createOpenAi(config.GROQ_API_KEY, {
+        id: 'groq', baseURL: 'https://api.groq.com/openai/v1', retries: 0, maxTokens: 4000,
+      }));
+    }
+    if (config.OPENROUTER_API_KEY) {
+      adapters.push(createOpenAi(config.OPENROUTER_API_KEY, {
+        id: 'openrouter', baseURL: 'https://openrouter.ai/api/v1', retries: 0, maxTokens: 8000,
+      }));
+    }
     if (config.TAVILY_API_KEY) adapters.push(createTavily(config.TAVILY_API_KEY));
   }
   return new Map(adapters.map((a) => [a.id, a]));

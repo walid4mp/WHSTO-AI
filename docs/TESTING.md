@@ -4,7 +4,7 @@
 |---|---|---|---|
 | Types, lint | `npm run typecheck`, `npm run lint` | All four packages | Clean |
 | Core unit | `npm test` | Dates, formatting, translations, contrast, stream parsing | 12 passed |
-| API unit | `npm test` | Routing, fallback, budget, adapters, recurrence, file safety | 26 passed |
+| API unit | `npm test` | Routing, fallback, budget, adapters, recurrence, file safety | 27 passed |
 | Integration | `npm run test:integration` | Real Postgres, Auth and Storage: every endpoint, RLS, approvals, quotas under load | 54 passed |
 | Web browser | `npm run test:e2e -w @whsto/web` | 15 full journeys, including Arabic on a phone | 15 passed, also against the Docker images |
 | Phone screens | `npm run test:e2e -w @whsto/mobile` | 7 journeys and all Arabic pages, in a phone-size browser limited to the Intl features of the phone engine | 7 passed |

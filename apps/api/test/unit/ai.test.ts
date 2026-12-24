@@ -124,7 +124,7 @@ describe('OpenAI-compatible adapter', () => {
     const onTool = vi.fn(async () => 'shown');
     const usage = { input: 0, output: 0, cached: 0 };
     const events = [];
-    const stream = createOpenAi('key', url).streamText!('m', {
+    const stream = createOpenAi('key', { baseURL: url }).streamText!('m', {
       ...request(), tools: [{ name: 'create_task', description: 'd', schema: { properties: {} } }], onTool,
     }, usage);
     for await (const e of stream) events.push(e);
@@ -132,6 +132,34 @@ describe('OpenAI-compatible adapter', () => {
     expect(events).toEqual([{ type: 'tool', name: 'create_task' }, { type: 'text', text: 'Ready' }]);
     expect(usage).toEqual({ input: 11, output: 3, cached: 4 });
     expect((bodies[1] as unknown as { messages: object[] }).messages.at(-1)).toEqual({ role: 'tool', tool_call_id: 'c1', content: 'shown' });
+  });
+  it('handles Gemini: signed parallel calls, running totals and an ordinary stop', async () => {
+    const extra = { google: { thought_signature: 'sig' } };
+    const total = (completion_tokens: number) => ({ usage: { prompt_tokens: 10, completion_tokens } });
+    const { url, bodies } = await serve([
+      [
+        { ...choice({ tool_calls: [{ index: 0, id: 'a', function: { name: 'one', arguments: '{"n":1}' }, extra_content: extra }] }), ...total(3) },
+        { ...choice({ tool_calls: [{ index: 0, id: 'b', function: { name: 'two', arguments: '{"n":2}' } }] }, 'stop'), ...total(5) },
+      ],
+      [{ ...choice({ content: 'Done' }, 'stop'), ...total(1) }],
+    ]);
+    const onTool = vi.fn(async () => 'shown');
+    const usage = { input: 0, output: 0, cached: 0 };
+    const gemini = createOpenAi('key', { id: 'gemini', baseURL: url, effort: true, maxTokens: 50 });
+    const tool = (name: string) => ({ name, description: 'd', schema: { properties: {} } });
+    let text = '';
+    for await (const e of gemini.streamText!('m', { ...request(), maxTokens: 900, effort: 'low', tools: [tool('one'), tool('two')], onTool }, usage)) {
+      if (e.type === 'text') text += e.text;
+    }
+    expect(text).toBe('Done');
+    expect(onTool.mock.calls).toEqual([['one', { n: 1 }], ['two', { n: 2 }]]);
+    expect(usage).toEqual({ input: 20, output: 6, cached: 0 });
+    expect(bodies[0]).toMatchObject({ max_tokens: 50, reasoning_effort: 'low' });
+    const replay = (bodies[1] as unknown as { messages: { tool_calls?: object[] }[] }).messages.find((m) => m.tool_calls)!;
+    expect(replay.tool_calls).toEqual([
+      { id: 'a', type: 'function', function: { name: 'one', arguments: '{"n":1}' }, extra_content: extra },
+      { id: 'b', type: 'function', function: { name: 'two', arguments: '{"n":2}' } },
+    ]);
   });
 });
 

@@ -21,6 +21,9 @@ const schema = z.object({
   OPENAI_API_KEY: optional,
   OPENAI_BASE_URL: optional,
   TAVILY_API_KEY: optional,
+  GEMINI_API_KEY: optional,
+  GROQ_API_KEY: optional,
+  OPENROUTER_API_KEY: optional,
   /** Built-in simulator for development and tests. Refused in production. */
   AI_MOCK: flag,
 

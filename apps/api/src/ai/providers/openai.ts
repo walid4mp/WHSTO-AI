@@ -4,12 +4,25 @@ import { AiError, type ProviderAdapter } from '../types.ts';
 
 const MAX_TOOL_TURNS = 6;
 
-/** Works with OpenAI and, through `baseURL`, any service that speaks its Chat Completions API. */
-export function createOpenAi(apiKey: string, baseURL?: string): ProviderAdapter {
-  const client = new OpenAI({ apiKey, maxRetries: 2, timeout: 120_000, ...(baseURL ? { baseURL } : {}) });
+interface Options {
+  id?: string;
+  /** Any service that speaks the Chat Completions API. */
+  baseURL?: string | undefined;
+  /** Retries before the router moves to another model. */
+  retries?: number;
+  /** Caps the answer, for services that count the reserved length against a per-minute limit. */
+  maxTokens?: number;
+  /** Sends the requested effort. Not every compatible service accepts it. */
+  effort?: boolean;
+}
+/** Gemini signs its tool calls in `extra_content` and rejects the next turn without it. */
+interface Call { index: number; id: string; name: string; args: string; extra?: unknown }
+
+export function createOpenAi(apiKey: string, { id = 'openai', baseURL, retries = 2, maxTokens = Infinity, effort }: Options = {}): ProviderAdapter {
+  const client = new OpenAI({ apiKey, maxRetries: retries, timeout: 120_000, ...(baseURL ? { baseURL } : {}) });
 
   return {
-    id: 'openai',
+    id,
 
     async *streamText(model, request, usage) {
       const messages: ChatCompletionMessageParam[] = [
@@ -34,26 +47,22 @@ export function createOpenAi(apiKey: string, baseURL?: string): ProviderAdapter 
           stream: true,
           stream_options: { include_usage: true },
           // Compatible services generally only know the older name.
-          ...(baseURL ? { max_tokens: request.maxTokens } : { max_completion_tokens: request.maxTokens }),
+          ...(effort && request.effort ? { reasoning_effort: request.effort } : {}),
+          ...(baseURL ? { max_tokens: Math.min(request.maxTokens, maxTokens) } : { max_completion_tokens: request.maxTokens }),
           ...(tools.length ? { tools } : {}),
           ...(request.jsonSchema
             ? { response_format: { type: 'json_schema' as const, json_schema: { name: 'result', strict: true, schema: request.jsonSchema } } }
             : {}),
         }, { signal: request.signal });
 
-        const calls: { id: string; name: string; args: string }[] = [];
+        const calls: Call[] = [];
         let text = '';
         let finish: string | null = null;
-        let counted = false;
+        let counted: OpenAI.CompletionUsage | null = null;
         try {
           for await (const chunk of stream) {
-            if (chunk.usage) {
-              const cached = chunk.usage.prompt_tokens_details?.cached_tokens ?? 0;
-              usage.input += chunk.usage.prompt_tokens - cached;
-              usage.cached += cached;
-              usage.output += chunk.usage.completion_tokens;
-              counted = true;
-            }
+            // Some services repeat a running total in every chunk, so only the last one counts.
+            if (chunk.usage) counted = chunk.usage;
             const choice = chunk.choices[0];
             if (!choice) continue;
             if (choice.delta.refusal) throw new AiError('ai_refused');
@@ -62,8 +71,13 @@ export function createOpenAi(apiKey: string, baseURL?: string): ProviderAdapter 
               yield { type: 'text', text: choice.delta.content };
             }
             for (const part of choice.delta.tool_calls ?? []) {
-              const call = (calls[part.index] ??= { id: '', name: '', args: '' });
+              // Some services leave out the index, or use 0 for every parallel call.
+              const index = part.index ?? 0;
+              let call = calls.findLast((c) => c.index === index);
+              if (!call || (part.id && call.id && part.id !== call.id)) calls.push(call = { index, id: '', name: '', args: '' });
               if (part.id) call.id = part.id;
+              const extra = (part as { extra_content?: unknown }).extra_content;
+              if (extra) call.extra = extra;
               if (part.function?.name) {
                 call.name += part.function.name;
                 yield { type: 'tool', name: call.name };
@@ -73,15 +87,21 @@ export function createOpenAi(apiKey: string, baseURL?: string): ProviderAdapter 
             finish = choice.finish_reason ?? finish;
           }
         } finally {
-          if (!counted) usage.output += Math.ceil(text.length / 3);
+          if (counted) {
+            const cached = counted.prompt_tokens_details?.cached_tokens ?? 0;
+            usage.input += counted.prompt_tokens - cached;
+            usage.cached += cached;
+            usage.output += counted.completion_tokens;
+          } else usage.output += Math.ceil(text.length / 3);
         }
         if (finish === 'content_filter') throw new AiError('ai_refused');
-        if (finish !== 'tool_calls' || !request.onTool) return;
+        // A cut-off answer may hold half a call. Otherwise trust the calls: not every service reports 'tool_calls'.
+        if (!calls.length || finish === 'length' || !request.onTool) return;
 
         messages.push({
           role: 'assistant',
           content: text || null,
-          tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.args } })),
+          tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.args }, ...(c.extra ? { extra_content: c.extra } : {}) })),
         });
         for (const call of calls) {
           let input: unknown = null;

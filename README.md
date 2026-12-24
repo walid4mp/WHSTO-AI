@@ -35,7 +35,7 @@ cp apps/web/.env.example apps/web/.env.local
 
 ضع القيم التي ظهرت في الملفين. في `apps/api/.env` اختر أحد أمرين:
 
-- `ANTHROPIC_API_KEY` أو `OPENAI_API_KEY` لردود حقيقية.
+- `GEMINI_API_KEY` (له خطة مجانية) أو `ANTHROPIC_API_KEY` أو `OPENAI_API_KEY` لردود حقيقية.
 - `AI_MOCK=true` لردود محاكاة واضحة. تظهر لافتة "وضع الاختبار" في التطبيق.
 
 ثم شغّل كلاً منهما في نافذة:
