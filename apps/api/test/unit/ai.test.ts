@@ -181,6 +181,25 @@ describe('OpenAI-compatible adapter', () => {
   });
 });
 
+describe('Tavily adapter', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it('limits questions about a period to it, and widens an empty search', async () => {
+    const { createTavily, periodOf } = await import('../../src/ai/providers/tavily.ts');
+    expect(['أخبار التقنية هذا الأسبوع', 'weather today', 'les actualités', 'history of Algeria'].map(periodOf))
+      .toEqual(['week', 'day', 'month', undefined]);
+    const bodies: { time_range?: string }[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
+      const body = JSON.parse(init.body) as { time_range?: string };
+      bodies.push(body);
+      const results = body.time_range ? [] : [{ title: 't', url: 'https://x.test', content: 'c', published_date: '2026-04-01' }];
+      return new Response(JSON.stringify({ results }));
+    });
+    const { hits } = await createTavily('k').search!('basic', 'news this week', { input: 0, output: 0, cached: 0 }, new AbortController().signal);
+    expect(bodies.map((b) => b.time_range)).toEqual(['week', undefined]);
+    expect(hits).toEqual([{ title: 't', url: 'https://x.test', snippet: 'c', published_at: '2026-04-01' }]);
+  });
+});
+
 describe('Anthropic adapter', () => {
   let server: Server | undefined;
   afterEach(() => {
