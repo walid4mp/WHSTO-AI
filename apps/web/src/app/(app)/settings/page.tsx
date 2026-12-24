@@ -7,6 +7,7 @@ import { uploadForm, useApi, useProfile, useRemove, useSend, useSessions, useUpd
 import { PasswordInput } from '@/components/auth';
 import { Avatar } from '@/components/shell';
 import { Button, Dialog, Field, PageHeader, QueryView, Segmented, Switch, useToast } from '@/components/ui';
+import { pageUrl } from '@/lib/base';
 import { prepareFile, saveBlob } from '@/lib/browser';
 import { usePreferences } from '@/lib/preferences';
 import { supabase } from '@/lib/supabase';
@@ -171,7 +172,7 @@ function EmailDialog({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     setBusy(true);
-    const { error: failed } = await supabase().auth.updateUser({ email }, { emailRedirectTo: `${location.origin}/auth/callback` });
+    const { error: failed } = await supabase().auth.updateUser({ email }, { emailRedirectTo: pageUrl('/auth/callback') });
     setBusy(false);
     if (failed) return setError(authErrorKey(failed));
     toast.ok(t('settings.email_sent'));

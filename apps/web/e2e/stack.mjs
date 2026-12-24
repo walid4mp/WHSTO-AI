@@ -5,7 +5,14 @@ import path from 'node:path';
 
 const root = path.join(import.meta.dirname, '../../..');
 const require = createRequire(import.meta.url);
-export const WEB = 'http://localhost:3000';
+/** Set to the folder, such as /ai, to test the output of `npm run build:site` instead of the server. */
+const SITE = process.env.SITE_BASE ?? '';
+export const WEB = `http://localhost:3000${SITE}`;
+/** Matches a page's address with or without a closing slash: at('home'), at('chat?c='). */
+export const at = (page) => {
+  const [name, query] = page.split('?');
+  return new RegExp(`^${WEB}/${name}/?${query ? `\\?${query}.` : '$'}`);
+};
 export const API = 'http://localhost:4000';
 export const MAIL = 'http://127.0.0.1:54324';
 
@@ -48,11 +55,12 @@ export async function startStack(supabase, { mobile } = {}) {
   process.on('exit', stop);
   try {
     const api = start(['src/server.ts'], 'apps/api', {
-      PORT: '4000', AI_MOCK: 'true', LOG_LEVEL: 'error', CORS_ORIGINS: WEB,
+      PORT: '4000', AI_MOCK: 'true', LOG_LEVEL: 'error', CORS_ORIGINS: new URL(WEB).origin,
       SUPABASE_URL: supabase.url, SUPABASE_PUBLISHABLE_KEY: supabase.publishable, SUPABASE_SECRET_KEY: supabase.secret,
     });
     const web = mobile
       ? start([path.join(root, 'apps/mobile/e2e/serve.mjs'), mobile, '3000'], '.', {})
+      : SITE ? start([path.join(import.meta.dirname, 'serve-site.mjs'), SITE, '3000'], '.', {})
       : start([require.resolve('next/dist/bin/next'), 'start', '-p', '3000'], 'apps/web', { NEXT_TELEMETRY_DISABLED: '1' });
     await Promise.all([waitFor(`${API}/health`, api), waitFor(`${WEB}/login`, web)]);
   } catch (e) {

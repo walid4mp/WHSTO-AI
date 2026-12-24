@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { AuthFrame, CodeStep, EmailInput, FormError, PasswordInput, useAuthCall, useRedirectHome } from '@/components/auth';
 import { Button, Field } from '@/components/ui';
+import { pageUrl } from '@/lib/base';
 import { usePreferences } from '@/lib/preferences';
 import { supabase } from '@/lib/supabase';
 
@@ -17,7 +18,7 @@ export default function SignupPage() {
   const submit = async () => {
     const failed = await call.run(async () => {
       const { data, error } = await supabase().auth.signUp({
-        email, password, options: { data: { display_name: name.trim(), locale }, emailRedirectTo: `${location.origin}/auth/callback` },
+        email, password, options: { data: { display_name: name.trim(), locale }, emailRedirectTo: pageUrl('/auth/callback') },
       });
       // For an address already in use the service answers without an identity instead of failing.
       return { error: error ?? (data.user?.identities?.length === 0 ? { code: 'user_already_exists' } : null) };

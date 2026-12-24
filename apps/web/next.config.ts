@@ -1,13 +1,19 @@
 import type { NextConfig } from 'next';
 import path from 'node:path';
 
+// `npm run build:site` makes plain files that live under a folder of another website, such as whsto.com/ai.
+const site = process.env.SITE_BASE;
+
 const config: NextConfig = {
   transpilePackages: ['@whsto/core'],
   // The Docker image needs a self-contained server; `next start` needs the regular output.
   ...(process.env.STANDALONE ? { output: 'standalone' as const } : {}),
+  ...(site ? { output: 'export' as const, basePath: site, trailingSlash: true } : {}),
+  env: { NEXT_PUBLIC_BASE_PATH: site ?? '' },
   outputFileTracingRoot: path.join(import.meta.dirname, '../..'),
   poweredByHeader: false,
-  async headers() {
+  // A static host sends its own headers.
+  ...(site ? {} : { async headers() {
     return [{
       source: '/:path*',
       headers: [
@@ -17,6 +23,6 @@ const config: NextConfig = {
         { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
       ],
     }];
-  },
+  } }),
 };
 export default config;

@@ -10,6 +10,7 @@ import { formatMoment, type MessageKey } from '@whsto/core';
 import {
   useActions, useCapabilities, useConversations, useNotifications, useProfile, useReadNotifications, useUpdateProfile,
 } from '@whsto/core/react';
+import { asset } from '@/lib/base';
 import { timezone, usePreferences } from '@/lib/preferences';
 import { useSession } from '@/lib/providers';
 import { Splash, Wordmark } from './brand';
@@ -70,7 +71,7 @@ function useBrowserNotifications(enabled: boolean) {
       for (const n of data) {
         if (!n.read_at && !seen.current.has(n.id)) {
           try {
-            new Notification(n.title, { body: n.body, tag: n.id, icon: '/icon.svg' });
+            new Notification(n.title, { body: n.body, tag: n.id, icon: asset('/icon.svg') });
           } catch {
             // Some mobile browsers allow this only from a service worker; the bell still shows it.
           }
@@ -157,7 +158,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 function SignedIn({ children }: { children: ReactNode }) {
   const { t, setLocale, setTheme } = usePreferences();
-  const path = usePathname();
+  const path = usePathname().replace(/(.)\/$/, '$1');
   const { data: profile } = useProfile();
   const { data: capabilities } = useCapabilities();
   const { mutate: updateProfile } = useUpdateProfile();

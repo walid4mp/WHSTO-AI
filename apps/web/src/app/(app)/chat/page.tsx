@@ -8,6 +8,7 @@ import { ChatMenu } from '@/components/chat-actions';
 import { Composer } from '@/components/composer';
 import { AssistantMessage, UserMessage } from '@/components/message';
 import { Button, Empty, ErrorState, IconButton, Skeleton, useToast } from '@/components/ui';
+import { pageUrl } from '@/lib/base';
 import { useSpeaker } from '@/lib/audio';
 import { peekPendingChat, setPendingChat } from '@/lib/browser';
 import { timezone, usePreferences } from '@/lib/preferences';
@@ -19,7 +20,7 @@ export default function ChatPage() {
   const id = useSearchParams().get('c');
   const { data: can } = useCapabilities();
   // Keeps this page mounted while its new chat gets an address, so the answer keeps streaming.
-  const chat = useChat({ conversationId: id, locale, timezone: timezone(), onCreated: (created) => window.history.replaceState(null, '', `/chat?c=${created}`) });
+  const chat = useChat({ conversationId: id, locale, timezone: timezone(), onCreated: (created) => window.history.replaceState(null, '', pageUrl(`/chat?c=${created}`)) });
   const [draft, setDraft] = useState(peekPendingChat);
   const sent = useRef(false);
   const { send } = chat;

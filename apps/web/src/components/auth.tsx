@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { authErrorKey, LOCALES, localeNames, type Locale, type MessageKey } from '@whsto/core';
+import { pageUrl } from '@/lib/base';
 import { usePreferences } from '@/lib/preferences';
 import { useSession } from '@/lib/providers';
 import { supabase } from '@/lib/supabase';
@@ -111,4 +112,4 @@ export function CodeStep({ email, type, onVerified }: { email: string; type: 'si
   );
 }
 export const sendRecovery = (email: string) =>
-  supabase().auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/forgot?step=new` });
+  supabase().auth.resetPasswordForEmail(email, { redirectTo: pageUrl('/forgot?step=new') });

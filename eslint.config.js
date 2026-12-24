@@ -3,7 +3,7 @@ import hooks from 'eslint-plugin-react-hooks';
 import ts from 'typescript-eslint';
 
 export default ts.config(
-  { ignores: ['**/.next/**', '**/dist/**', '**/.expo/**', '**/node_modules/**', '**/next-env.d.ts', '**/expo-env.d.ts', 'supabase/.temp/**'] },
+  { ignores: ['**/.next/**', 'apps/web/out/**', '**/dist/**', '**/.expo/**', '**/node_modules/**', '**/next-env.d.ts', '**/expo-env.d.ts', 'supabase/.temp/**'] },
   js.configs.recommended,
   ...ts.configs.recommended,
   { files: ['**/*.{ts,tsx}'], plugins: { 'react-hooks': hooks }, rules: hooks.configs.recommended.rules },

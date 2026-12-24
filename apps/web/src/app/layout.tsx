@@ -11,17 +11,19 @@ import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
 import { cssVariables } from '@whsto/core';
 import { bootScript } from '@/lib/preferences-boot';
+import { asset } from '@/lib/base';
 import { Providers } from '@/lib/providers';
 
 export const metadata: Metadata = {
   title: 'WHSTO AI',
   description: 'One AI. Infinite possibilities. A personal assistant in Arabic, English and French.',
-  icons: { icon: '/icon.svg' },
+  icons: { icon: asset('/icon.svg') },
 };
 export const viewport: Viewport = { themeColor: '#0B1026', width: 'device-width', initialScale: 1, viewportFit: 'cover' };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const nonce = (await headers()).get('x-nonce') ?? undefined;
+  // The static build has no server to make a nonce: scripts/build-site.mjs allows its scripts by hash instead.
+  const nonce = process.env.SITE_BASE ? undefined : (await headers()).get('x-nonce') ?? undefined;
   return (
     <html lang="en" data-theme="dark" suppressHydrationWarning>
       <head>

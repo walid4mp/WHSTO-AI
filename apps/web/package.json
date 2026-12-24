@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "next dev -p 3000",
     "build": "next build",
+    "build:site": "node scripts/build-site.mjs",
     "start": "next start -p 3000",
     "typecheck": "next typegen && tsc --noEmit",
     "test:e2e": "node e2e/run.mjs"

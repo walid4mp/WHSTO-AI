@@ -1,7 +1,7 @@
 // Browser tests against the real stack: local Supabase, the API with its AI simulator, and the built web app.
 // Usage: npm run build:web && npm run test:e2e [-- name-filter]
 import assert from 'node:assert/strict';
-import { admin, API, createUser, loadPlaywright, mailedCode, PASSWORD, startStack, supabaseEnv, WEB } from './stack.mjs';
+import { admin, API, at, createUser, loadPlaywright, mailedCode, PASSWORD, startStack, supabaseEnv, WEB } from './stack.mjs';
 
 const supabase = supabaseEnv();
 const { chromium } = loadPlaywright();
@@ -13,7 +13,7 @@ const tests = {
   async 'onboarding, sign-up with an emailed code, log out, log in'({ page }) {
     const email = `e2e-${crypto.randomUUID()}@example.com`;
     await page.goto(WEB);
-    await page.waitForURL('**/welcome');
+    await page.waitForURL(at('welcome'));
     for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('button', { name: 'Create account' }).click();
     await page.getByLabel('Name').fill('Omar Said');
@@ -23,18 +23,18 @@ const tests = {
     await page.getByLabel('6-digit code').fill('000000');
     await page.getByText('That code is wrong or has expired').waitFor();
     await page.getByLabel('6-digit code').fill(await mailedCode(email));
-    await page.waitForURL('**/home');
+    await page.waitForURL(at('home'));
     await page.getByRole('heading', { name: /Good .*Omar/ }).waitFor();
     await page.goto(`${WEB}/settings`);
     await page.getByRole('button', { name: 'Log out', exact: true }).click();
-    await page.waitForURL('**/login');
+    await page.waitForURL(at('login'));
     await page.getByLabel('Email').fill(email);
     await page.getByLabel('Password', { exact: true }).fill('wrong-pass-1');
     await page.getByRole('button', { name: 'Log in' }).click();
     await page.getByText('Email or password is incorrect.').waitFor();
     await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: 'Log in' }).click();
-    await page.waitForURL('**/home');
+    await page.waitForURL(at('home'));
   },
 
   async 'password reset by code, then password change asks for the current one'({ page }) {
@@ -45,7 +45,7 @@ const tests = {
     await page.getByLabel('6-digit code').fill(await mailedCode(email));
     await page.getByLabel('New password').fill('Brand-new-pass-7');
     await page.getByRole('button', { name: 'Save' }).click();
-    await page.waitForURL('**/home');
+    await page.waitForURL(at('home'));
     await page.goto(`${WEB}/settings`);
     await page.getByRole('button', { name: 'Log out', exact: true }).click();
     await login(page, email, 'Brand-new-pass-7');
@@ -64,7 +64,7 @@ const tests = {
   async 'chat: stream, Markdown, regenerate, rename, search, delete'({ page }) {
     await signedIn(page);
     await say(page, 'Tell me about lighthouses');
-    await page.waitForURL('**/chat?c=*');
+    await page.waitForURL(at('chat?c='));
     await answered(page);
     for (const selector of ['.prose table', '.prose .katex', '.prose pre code .hljs-keyword']) await page.locator(selector).first().waitFor();
     await page.getByRole('button', { name: 'Regenerate' }).click();
@@ -150,14 +150,14 @@ const tests = {
     await page.getByTestId('files-input').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Submit the budget on 12 March.') });
     await page.getByRole('button', { name: /notes\.txt/ }).click();
     await page.getByRole('button', { name: 'Extract tasks' }).click();
-    await page.waitForURL('**/actions');
+    await page.waitForURL(at('actions'));
     await page.getByText('Simulated task').waitFor();
     await page.goto(`${WEB}/files`);
     await page.getByTestId('files-input').setInputFiles({ name: 'fake.pdf', mimeType: 'application/pdf', buffer: Buffer.from('MZ not a pdf') });
     await page.getByText("This file type isn't supported.").waitFor();
     await page.getByRole('button', { name: /notes\.txt/ }).click();
     await page.getByRole('button', { name: 'Summarize' }).click();
-    await page.waitForURL('**/chat?c=*');
+    await page.waitForURL(at('chat?c='));
     await page.locator('.bubble').getByText('notes.txt').waitFor();
     await answered(page);
     await page.goto(`${WEB}/files`);
@@ -199,7 +199,7 @@ const tests = {
     await page.getByRole('main').getByText('Edit', { exact: true }).click();
     await page.getByRole('textbox', { name: 'Result' }).fill('My final text');
     await page.getByRole('button', { name: 'Save' }).click();
-    await page.waitForURL('**/studio?doc=*');
+    await page.waitForURL(at('studio?doc='));
     await page.reload();
     await page.getByText('My final text').first().waitFor();
     await page.getByRole('button', { name: 'Delete' }).click();
@@ -240,7 +240,7 @@ const tests = {
     await dialog.getByText('The password is incorrect.').waitFor();
     await dialog.getByLabel('Password', { exact: true }).fill(PASSWORD);
     await dialog.getByRole('button', { name: 'Delete account' }).click();
-    await page.waitForURL('**/login');
+    await page.waitForURL(at('login'));
     const { users } = await admin(supabase, 'GET', '/auth/v1/admin/users?per_page=1000');
     assert.ok(!users.some((u) => u.email === email));
   },
@@ -276,9 +276,20 @@ const tests = {
     assert.ok(first.x > PHONE.width / 2, 'the first tab sits on the right');
   },
 
+  async 'another website cannot put the app in a frame'({ page }) {
+    await page.goto(`${WEB}/login`);
+    const shown = await page.evaluate(async (src) => {
+      const frame = Object.assign(document.createElement('iframe'), { src });
+      document.body.append(frame);
+      await new Promise((r) => { frame.onload = r; });
+      try { return frame.contentDocument?.querySelector('form')?.getClientRects().length ?? 0; } catch { return 0; }
+    }, `${WEB}/signup`);
+    assert.equal(shown, 0);
+  },
+
   async 'signed-out visitors are sent away from app pages'({ page }) {
     await page.goto(`${WEB}/tasks`);
-    await page.waitForURL('**/welcome');
+    await page.waitForURL(at('welcome'));
   },
 };
 
@@ -287,7 +298,7 @@ async function login(page, email, password = PASSWORD) {
   await page.locator('input[type=email]').fill(email);
   await page.locator('input[type=password]').fill(password);
   await page.locator('button[type=submit]').click();
-  await page.waitForURL('**/home');
+  await page.waitForURL(at('home'));
 }
 async function signedIn(page, options) {
   const email = await createUser(supabase, options);
@@ -320,7 +331,7 @@ async function worker() {
     page.setDefaultTimeout(10_000);
     const problems = [];
     page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
-    page.on('console', (m) => { if (m.type() === 'error' && /Content Security Policy|hydrat|React/i.test(m.text())) problems.push(m.text()); });
+    page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Framing ') && /Content Security Policy|hydrat|React/i.test(m.text())) problems.push(m.text()); });
     try {
       await test({ page });
       assert.deepEqual(problems, []);

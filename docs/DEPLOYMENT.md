@@ -72,6 +72,24 @@ docker run -p 3000:3000 whsto-web
 
 `render.yaml` يصف الخدمتين على الخطة المجانية مع إيقاف النشر التلقائي. من لوحة Render: **New > Blueprint**، ثم اختر المستودع وأدخل القيم. إن لم يكن عنوان الخادم معروفاً بعد، انشر الخادم أولاً ثم ضع عنوانه للويب وأعد بناءه.
 
+### داخل مجلد من موقع آخر
+
+يمكن بناء الويب كملفات ثابتة تعمل من مجلد في موقع قائم، مثل `https://whsto.com/ai/` على GitHub Pages:
+
+```bash
+SITE_BASE=/ai \
+NEXT_PUBLIC_SUPABASE_URL=https://<ref>.supabase.co \
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable> \
+NEXT_PUBLIC_API_URL=https://api.example.com \
+npm run build:site
+```
+
+1. انسخ محتوى `apps/web/out` إلى المجلد `ai` في الموقع. يحتاج GitHub Pages إلى ملف `.nojekyll` حتى يقدّم المجلد `_next`.
+2. أضف نطاق الموقع دون المجلد إلى `CORS_ORIGINS` في الخادم، مثل `https://whsto.com`.
+3. أضف `https://whsto.com/ai/**` إلى Redirect URLs في Supabase.
+
+لاختبار هذه النسخة: `SITE_BASE=/ai npm run test:e2e -w @whsto/web` بعد بنائها بالقيم المحلية.
+
 ## 4. الهاتف
 
 تحتاج حساب Expo مجانياً. نفّذ من `apps/mobile`:
