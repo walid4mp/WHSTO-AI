@@ -76,7 +76,7 @@ function Result({ text, onChange }: { text: string; onChange: (text: string) => 
   );
 }
 
-const firstLine = (text: string) => (text.split('\n').find((l) => l.trim()) ?? '').replace(/^[#*\s]+|[*\s]+$/g, '').slice(0, 120);
+const firstLine = (text: string) => (text.split('\n').find((l) => l.trim()) ?? '').replace(/[#*_`]+/g, '').trim().slice(0, 120);
 
 function Tool({ tool }: { tool: StudioTool }) {
   const { t, locale } = usePreferences();

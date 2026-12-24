@@ -1,0 +1,50 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Stack } from 'expo-router';
+import { useEffect, useRef } from 'react';
+import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ApiError } from '@whsto/core';
+import { useCapabilities, useNotifications, useProfile, useUpdateProfile } from '@whsto/core/react';
+import { Txt } from '@/components/ui';
+import { useNotificationPermission, useReminderDelivery } from '@/lib/notifications';
+import { timezone, useUi } from '@/lib/preferences';
+
+export const unstable_settings = { initialRouteName: '(tabs)' };
+
+function Notice() {
+  const { p, t } = useUi();
+  const insets = useSafeAreaInsets();
+  const { data: can } = useCapabilities();
+  // Polled in the background, so it notices a lost connection without any extra traffic.
+  const { error } = useNotifications();
+  const offline = error instanceof ApiError && error.code === 'offline';
+  const text = offline ? t('app.offline') : can?.mock ? t('app.mock') : null;
+  return text ? <View accessibilityLiveRegion="polite" style={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: insets.bottom + 6, backgroundColor: p.raised }}><Txt v="caption" style={{ textAlign: 'center' }}>{text}</Txt></View> : null;
+}
+
+export default function AppLayout() {
+  const { p, t, setLocale, setTheme } = useUi();
+  const { data: profile } = useProfile();
+  const { mutate: updateProfile } = useUpdateProfile();
+  const { status } = useNotificationPermission();
+  useReminderDelivery(profile?.notifications_enabled, t('nav.reminders'), status);
+
+  // The account's saved choices win over this phone's when signing in.
+  const synced = useRef(false);
+  useEffect(() => {
+    if (!profile || synced.current) return;
+    synced.current = true;
+    void AsyncStorage.setItem('whsto.welcomed', '1');
+    setTheme(profile.theme);
+    setLocale(profile.locale);
+    const zone = timezone();
+    if (profile.timezone !== zone) updateProfile({ timezone: zone });
+  }, [profile, setLocale, setTheme, updateProfile]);
+
+  return (
+    <View style={{ flex: 1, backgroundColor: p.bg }}>
+      <View style={{ flex: 1 }}><Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: p.bg } }} /></View>
+      <Notice />
+    </View>
+  );
+}

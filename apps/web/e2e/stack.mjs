@@ -33,7 +33,8 @@ async function waitFor(url, child) {
   throw new Error(`${url} did not start`);
 }
 
-export async function startStack(supabase) {
+/** Pass `mobile` to serve the phone app's web export instead of the web app. */
+export async function startStack(supabase, { mobile } = {}) {
   const children = [];
   const start = (args, cwd, env) => {
     const child = spawn(process.execPath, args, { cwd: path.join(root, cwd), env: { ...process.env, ...env }, stdio: ['ignore', 'ignore', 'inherit'] });
@@ -41,13 +42,16 @@ export async function startStack(supabase) {
     return child;
   };
   const stop = () => children.forEach((c) => c.kill());
+  // Also when a test crashes this process, so no server is left behind.
+  process.on('exit', stop);
   try {
     const api = start(['src/server.ts'], 'apps/api', {
       PORT: '4000', AI_MOCK: 'true', LOG_LEVEL: 'error', CORS_ORIGINS: WEB,
       SUPABASE_URL: supabase.url, SUPABASE_PUBLISHABLE_KEY: supabase.publishable, SUPABASE_SECRET_KEY: supabase.secret,
     });
-    const next = require.resolve('next/dist/bin/next');
-    const web = start([next, 'start', '-p', '3000'], 'apps/web', { NEXT_TELEMETRY_DISABLED: '1' });
+    const web = mobile
+      ? start([path.join(root, 'apps/mobile/e2e/serve.mjs'), mobile, '3000'], '.', {})
+      : start([require.resolve('next/dist/bin/next'), 'start', '-p', '3000'], 'apps/web', { NEXT_TELEMETRY_DISABLED: '1' });
     await Promise.all([waitFor(`${API}/health`, api), waitFor(`${WEB}/login`, web)]);
   } catch (e) {
     stop();

@@ -8,7 +8,9 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
-    "bundle:check": "expo export --platform android --platform ios --output-dir dist"
+    "bundle:check": "expo export --platform android --platform ios --output-dir dist-native",
+    "export:web": "expo export --platform web --output-dir dist",
+    "test:e2e": "node e2e/run.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/ibm-plex-mono": "^0.4.0",
@@ -28,6 +30,7 @@
     "expo-file-system": "~58.0.18",
     "expo-font": "~58.0.12",
     "expo-haptics": "~58.0.8",
+    "expo-image-manipulator": "~58.0.0",
     "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.18",
     "expo-localization": "~58.0.5",
@@ -53,5 +56,7 @@
     "react-native-webview": "14.0.1",
     "react-native-worklets": "0.13.3"
   },
-  "devDependencies": { "@types/react": "~19.2.0" }
+  "devDependencies": {
+    "@types/react": "~19.2.0"
+  }
 }

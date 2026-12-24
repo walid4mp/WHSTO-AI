@@ -35,7 +35,8 @@ export function DayArc({ tasks, reminders }: { tasks: Task[]; reminders: Reminde
   const fraction = dayFraction(now);
   const position = (f: number) => arcPoint(f, width, HEIGHT, rtl);
   const dot = position(fraction);
-  const clip = rtl ? { x: dot.x, width: width - dot.x } : { x: 0, width: dot.x };
+  // Runs past the ends of the line so the glow is not cut off there.
+  const clip = rtl ? { x: dot.x, width: width - dot.x + 40 } : { x: -40, width: dot.x + 40 };
   return (
     <div className="day-arc" ref={box} role="group" aria-label={t('home.arc_label')}>
       {width > 0 ? (

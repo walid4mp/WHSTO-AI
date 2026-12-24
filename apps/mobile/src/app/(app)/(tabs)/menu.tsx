@@ -1,0 +1,28 @@
+import { router, type Href } from 'expo-router';
+import type { MessageKey } from '@whsto/core';
+import { useActions } from '@whsto/core/react';
+import { Activity, AlarmClock, Brain, Eye, Files, Globe, PenLine, Settings, ShieldCheck } from '@/components/icons';
+import { Count, Forward, Item, Screen, Txt, type Icon } from '@/components/ui';
+import { useUi } from '@/lib/preferences';
+import { View } from 'react-native';
+
+const ITEMS: { href: Href; label: MessageKey; icon: Icon }[] = [
+  { href: '/vision', label: 'nav.vision', icon: Eye }, { href: '/files', label: 'nav.files', icon: Files }, { href: '/studio', label: 'nav.studio', icon: PenLine },
+  { href: '/search', label: 'nav.search', icon: Globe }, { href: '/reminders', label: 'nav.reminders', icon: AlarmClock }, { href: '/actions', label: 'nav.actions', icon: ShieldCheck },
+  { href: '/memory', label: 'nav.memory', icon: Brain }, { href: '/usage', label: 'nav.usage', icon: Activity }, { href: '/settings', label: 'nav.settings', icon: Settings },
+];
+export default function Menu() {
+  const { p, t } = useUi();
+  const { items } = useActions('pending');
+  return (
+    <Screen title={t('nav.menu')}>
+      <View>
+        {ITEMS.map((x, i) => (
+          <Item key={x.label} last={i === ITEMS.length - 1} onPress={() => router.push(x.href)} label={t(x.label)}>
+            <x.icon size={21} color={p.violet} /><Txt style={{ flex: 1 }}>{t(x.label)}</Txt>{x.href === '/actions' ? <Count n={items.length} /> : null}<Forward />
+          </Item>
+        ))}
+      </View>
+    </Screen>
+  );
+}

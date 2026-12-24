@@ -1,0 +1,81 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { reloadAppAsync } from 'expo';
+import { getLocales } from 'expo-localization';
+import * as SystemUI from 'expo-system-ui';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { I18nManager, Platform, useColorScheme } from 'react-native';
+import {
+  createTranslator, isRtl, LOCALES, matchLocale, palettes, type Locale, type Palette, type Profile, type ThemeName, type Translate,
+} from '@whsto/core';
+
+type Theme = Profile['theme'];
+interface Preferences {
+  t: Translate;
+  locale: Locale;
+  rtl: boolean;
+  theme: Theme;
+  scheme: ThemeName;
+  /** The colors in use. */
+  p: Palette;
+  /** Joins short facts with the language's own comma. */
+  join: (...parts: string[]) => string;
+  setLocale: (locale: Locale) => void;
+  setTheme: (theme: Theme) => void;
+}
+const Context = createContext<Preferences | null>(null);
+const LOCALE_KEY = 'whsto.locale';
+const THEME_KEY = 'whsto.theme';
+
+/** The layout direction belongs to the native side and changes only when the app reloads. */
+function applyDirection(rtl: boolean): boolean {
+  if (Platform.OS === 'web') {
+    document.documentElement.dir = rtl ? 'rtl' : 'ltr';
+    return false;
+  }
+  if (I18nManager.isRTL === rtl) return false;
+  I18nManager.allowRTL(rtl);
+  I18nManager.forceRTL(rtl);
+  return true;
+}
+
+export function PreferencesProvider({ children }: { children: ReactNode }) {
+  const system = useColorScheme();
+  const [locale, setLocaleState] = useState<Locale | null>(null);
+  const [theme, setThemeState] = useState<Theme>('dark');
+
+  useEffect(() => {
+    void AsyncStorage.multiGet([LOCALE_KEY, THEME_KEY]).catch(() => []).then((saved) => {
+      const [language, appearance] = saved.map(([, value]) => value);
+      const next = LOCALES.find((l) => l === language) ?? matchLocale(getLocales().map((l) => l.languageTag));
+      if (appearance === 'light' || appearance === 'system') setThemeState(appearance);
+      // First launch in a right-to-left language on a left-to-right phone.
+      if (applyDirection(isRtl(next))) void AsyncStorage.setItem(LOCALE_KEY, next).then(() => reloadAppAsync());
+      setLocaleState(next);
+    });
+  }, []);
+
+  const scheme: ThemeName = theme === 'system' ? (system === 'light' ? 'light' : 'dark') : theme;
+  useEffect(() => { void SystemUI.setBackgroundColorAsync(palettes[scheme].bg); }, [scheme]);
+
+  const setLocale = useCallback((value: Locale) => {
+    void AsyncStorage.setItem(LOCALE_KEY, value).then(() => {
+      if (applyDirection(isRtl(value))) return reloadAppAsync();
+      setLocaleState(value);
+    });
+  }, []);
+  const setTheme = useCallback((value: Theme) => {
+    void AsyncStorage.setItem(THEME_KEY, value);
+    setThemeState(value);
+  }, []);
+  const value = useMemo(() => (locale ? {
+    t: createTranslator(locale), locale, rtl: isRtl(locale), theme, scheme, p: palettes[scheme], setLocale, setTheme,
+    join: (...parts: string[]) => parts.join(locale === 'ar' ? '، ' : ', '),
+  } : null), [locale, theme, scheme, setLocale, setTheme]);
+  return value ? <Context.Provider value={value}>{children}</Context.Provider> : null;
+}
+export function useUi(): Preferences {
+  const value = useContext(Context);
+  if (!value) throw new Error('PreferencesProvider is missing');
+  return value;
+}
+export const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';

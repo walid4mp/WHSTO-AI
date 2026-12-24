@@ -28,7 +28,8 @@ export async function fileRoutes(app: FastifyInstance) {
     if (!file) throw new AppError(400, 'validation');
     const data = await file.toBuffer();
     if (!data.length) throw new AppError(415, 'file_type');
-    const name = safeName(file.filename);
+    const label = file.fields['name'];
+    const name = safeName(label && 'value' in label ? String(label.value) : file.filename);
     const type = await detectFile(name, data);
     if (type.kind === 'image' && data.length > MAX_IMAGE_BYTES) throw new AppError(413, 'image_size');
 

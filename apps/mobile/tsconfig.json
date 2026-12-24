@@ -1,0 +1,12 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "allowImportingTsExtensions": true,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["react"],
+    "paths": { "@/*": ["./src/*"] }
+  },
+  "include": ["src", "expo-env.d.ts", ".expo/types/**/*.ts"]
+}

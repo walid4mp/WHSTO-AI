@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "WHSTO AI",
+    "slug": "whsto-ai",
+    "scheme": "whsto",
+    "version": "0.1.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#0B1026",
+    "platforms": ["ios", "android", "web"],
+    "ios": {
+      "bundleIdentifier": "com.whsto.ai",
+      "supportsTablet": true,
+      "config": { "usesNonExemptEncryption": false }
+    },
+    "android": {
+      "package": "com.whsto.ai",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/adaptive-icon-mono.png",
+        "backgroundColor": "#0B1026"
+      },
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"]
+    },
+    "web": { "bundler": "metro", "output": "single", "favicon": "./assets/icon.png" },
+    "extra": { "supportsRTL": true },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-font",
+      ["expo-localization", { "supportsRTL": true }],
+      ["expo-splash-screen", { "image": "./assets/splash.png", "imageWidth": 160, "backgroundColor": "#0B1026" }],
+      ["expo-notifications", { "icon": "./assets/notification.png", "color": "#9384FF" }],
+      ["expo-audio", { "microphonePermission": "WHSTO AI uses the microphone when you dictate or hold a voice conversation." }],
+      ["expo-image-picker", {
+        "photosPermission": "WHSTO AI opens the photos you choose so you can ask about them.",
+        "cameraPermission": "WHSTO AI uses the camera when you take a photo to ask about."
+      }]
+    ],
+    "experiments": { "typedRoutes": false }
+  }
+}

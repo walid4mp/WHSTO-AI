@@ -109,12 +109,16 @@ export function useUpdateProfile() {
   });
 }
 
-/** A file handed to FormData: a File on web, a {uri, name, type} descriptor on React Native. */
-export type Upload = Blob | { uri: string; name: string; type: string };
+/** A file to upload: a File on web; on React Native, a description whose bytes are read when it is sent. */
+export type Upload = Blob | { name: string; type: string; bytes: () => Promise<Uint8Array> };
 export function uploadForm(file: Upload, name?: string): FormData {
   const form = new FormData();
   if (typeof Blob !== 'undefined' && file instanceof Blob) form.append('file', file, name ?? (file as File).name ?? 'file');
-  else form.append('file', file as unknown as Blob);
+  else {
+    // Native file names are percent-encoded in the multipart header, so the readable one travels beside it.
+    form.append('name', (file as { name: string }).name);
+    form.append('file', file as unknown as Blob);
+  }
   return form;
 }
 export const useUploadFile = () =>

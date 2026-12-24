@@ -104,6 +104,14 @@ export const actionPayloads = {
   }),
 } as const;
 export type ActionType = keyof typeof actionPayloads;
+/** Every detail of an action, in the order people read it before approving. */
+export const ACTION_FIELDS = {
+  create_task: ['title', 'due_at', 'priority', 'notes'],
+  create_reminder: ['title', 'remind_at', 'recurrence', 'timezone'],
+  save_memory: ['content'],
+  draft_message: ['recipient', 'subject', 'body'],
+} as const satisfies Record<ActionType, readonly string[]>;
+export type ActionField = (typeof ACTION_FIELDS)[ActionType][number];
 export const ACTION_TYPES = Object.keys(actionPayloads) as ActionType[];
 
 export const decisionSchema = z.strictObject({
