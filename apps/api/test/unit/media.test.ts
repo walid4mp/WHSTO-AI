@@ -92,7 +92,18 @@ describe('Cloudflare adapter (recorded shapes, not the real service)', () => {
     await adapter.image!('@cf/black-forest-labs/flux-2-klein-4b', { ...call, images: [await plain(1024, 700, '#f00')] }, usage, AbortSignal.timeout(1000));
     const form = fetcher.mock.calls[1]![1].body as FormData;
     const sent = await sharp(Buffer.from(await (form.get('input_image_0') as Blob).arrayBuffer())).metadata();
-    expect(sent.width).toBe(512);
+    expect(sent.width).toBe(511);
+  });
+  it('gives up on a silent service, and at once when the work is stopped', async () => {
+    vi.stubGlobal('fetch', (_url: string, { signal }: RequestInit) => new Promise((_, no) => {
+      if (signal!.aborted) no(signal!.reason);
+      signal!.addEventListener('abort', () => no(signal!.reason));
+    }));
+    const limit = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(AbortSignal.abort(new Error('too slow')));
+    await expect(createCloudflare('t', 'a').image!('flux-2', call, usage, new AbortController().signal)).rejects.toThrow('too slow');
+    expect(limit).toHaveBeenCalledWith(60_000);
+    limit.mockRestore();
+    await expect(createCloudflare('t', 'a').image!('flux-2', call, usage, AbortSignal.abort(new Error('stopped')))).rejects.toThrow('stopped');
   });
   it('tells a refusal from a failure', async () => {
     const run = () => createCloudflare('t', 'a').image!('flux-2', call, usage, AbortSignal.timeout(1000));

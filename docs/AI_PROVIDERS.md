@@ -28,7 +28,7 @@ On 24 December 2026 the hosted API got real answers from Groq (chat, a proposed 
 
 Set `CLOUDFLARE_API_TOKEN` (permission *Workers AI: Read*) and `CLOUDFLARE_ACCOUNT_ID`, then approve and switch on a model. The Workers Free plan has a daily allowance; **on Workers Paid, use beyond it is charged**, so keep the account on the free plan. FLUX.2 klein also changes pictures. Removing a background needs an OpenAI image model, which is paid: enter its price from OpenAI's page first.
 
-**No image model has been called for real.** The Cloudflare adapter follows the types in Cloudflare's own package, but the names of the form fields for FLUX.2 (`width`, `height`, `input_image_0`) are from memory: its documentation could not be opened from the build machine. Test it before relying on it.
+On 25 December 2026 this adapter made one real picture with `flux-2-klein-4b`: 1024 by 1024, 1.7 seconds, 104.2 neurons by Cloudflare's own count, so the free 10,000 a day are about 95 such pictures for everybody together. It ran from a development machine, not on the hosted API. **Changing a picture and FLUX.1 schnell have not been called for real.** When the allowance is used up, people see the general "didn't respond" message; the log has Cloudflare's reason.
 
 Descriptions in Arabic and other scripts are translated to English first, because these models read English best.
 
