@@ -110,14 +110,14 @@ export function LimitRow({ limit, edit }: {
   const values = { daily: whole(daily), monthly: whole(monthly) };
   return (
     <form className="limit limit-edit" onSubmit={(e) => { e.preventDefault(); if (values.daily !== null && values.monthly !== null) edit?.(values); }}>
-      <h3>{name}{limit.own ? <small className="tag tag-now">{t('admin.own_limit')}</small> : null}</h3>
+      <h3>{name}{limit.source === 'own' ? <small className="tag tag-now">{t('admin.own_limit')}</small> : null}</h3>
       {([['admin.daily', daily, setDaily, limit.used_today], ['admin.monthly', monthly, setMonthly, limit.used_month]] as const).map(([label, value, set, used]) => (
         <label key={label}><span className="muted">{t(label)}{used === undefined ? '' : ` (${used})`}</span>
           <input className="input" inputMode="numeric" aria-label={`${name}, ${t(label)}`} value={value} readOnly={!edit} onChange={(e) => set(e.target.value)} aria-invalid={whole(value) === null || undefined} /></label>
       ))}
       <span className="row">
         {edit && changed ? <Button type="submit" variant="primary" disabled={values.daily === null || values.monthly === null}>{t('common.save')}</Button> : null}
-        {edit && limit.own && !changed ? <Button variant="plain" onClick={() => edit({ daily: null, monthly: null })}>{t('admin.reset_limit')}</Button> : null}
+        {edit && limit.source === 'own' && !changed ? <Button variant="plain" onClick={() => edit({ daily: null, monthly: null })}>{t('admin.reset_limit')}</Button> : null}
       </span>
     </form>
   );

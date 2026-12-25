@@ -46,7 +46,7 @@ export async function chatRoutes(app: FastifyInstance) {
       if (files.some((f) => f.kind === 'image') && !await ai.can('text', { vision: true })) throw new AppError(503, 'ai_unavailable');
     }
     const profile = ok(await db.from('profiles').select('display_name, memory_enabled, character').eq('id', user.id).single());
-    if (!reaction) await consume(app, user.id, 'message');
+    const charge = reaction ? null : await consume(app, user.id, 'message');
 
     const isNew = !conversation;
     let userMessageId = body.request_id;
@@ -79,7 +79,7 @@ export async function chatRoutes(app: FastifyInstance) {
       // Moves the conversation to the top of the list.
       await db.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', conversation.id);
     } catch (error) {
-      if (!reaction) await release(app, user.id, 'message');
+      if (charge) await release(app, user.id, charge);
       if (isNew && conversation) await db.from('conversations').delete().eq('id', conversation.id);
       throw error;
     }
@@ -184,7 +184,7 @@ export async function chatRoutes(app: FastifyInstance) {
         saved.status = 'error';
         saved.error_code = error instanceof AppError ? error.code : 'server_error';
         if (!(error instanceof AppError)) request.log.error({ err: error }, 'chat failed');
-        if (!content) await release(app, user.id, 'message');
+        if (!content && charge) await release(app, user.id, charge);
       }
     }
 

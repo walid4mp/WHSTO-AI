@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { MAX_IMAGE_BYTES, type Attachment } from '@whsto/core';
-import { aiRateLimit, callContext, consume, release } from '../context.ts';
+import { aiRateLimit, callContext, consume, needRoom, release } from '../context.ts';
 import { ok } from '../db.ts';
 import { AppError } from '../errors.ts';
 import { detectFile, safeName } from '../files/detect.ts';
@@ -34,7 +34,8 @@ export async function fileRoutes(app: FastifyInstance) {
     if (type.kind === 'image' && data.length > MAX_IMAGE_BYTES) throw new AppError(413, 'image_size');
 
     const usage = type.kind === 'image' ? 'image' : 'file';
-    await consume(app, user.id, usage);
+    await needRoom(app, user.id, data.length);
+    const charge = await consume(app, user.id, usage);
     // Random path: names can hold anything, and a guess never reaches another file.
     const path = `${user.id}/${randomUUID()}.${type.ext}`;
     try {
@@ -49,7 +50,7 @@ export async function fileRoutes(app: FastifyInstance) {
       }).select(FILE_COLUMNS).single());
       return await reply.status(201).send(row);
     } catch (error) {
-      await release(app, user.id, usage);
+      await release(app, user.id, charge);
       await bucket().remove([path]);
       throw error;
     }

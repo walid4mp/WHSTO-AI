@@ -3,7 +3,7 @@
 // Usage: npm run export:web -w @whsto/mobile && npm run test:e2e -w @whsto/mobile [-- name-filter]
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { admin, createUser, loadPlaywright, mailedCode, makeOwner, PASSWORD, startStack, supabaseEnv, WEB } from '../../web/e2e/stack.mjs';
+import { admin, createUser, loadPlaywright, mailedCode, makeOwner, PASSWORD, sql, startStack, supabaseEnv, WEB } from '../../web/e2e/stack.mjs';
 
 const supabase = supabaseEnv();
 const { chromium } = loadPlaywright();
@@ -111,6 +111,26 @@ const tests = {
     await shot(page, 'sound');
     await button(page, 'Use in a video').click();
     await page.getByRole('radio', { name: /Welcome everybody/, checked: true }).waitFor();
+  },
+
+  async 'plans and credits: a gift, a code, and the cost before starting'(page) {
+    const email = await login(page);
+    const id = `(select id from auth.users where email = '${email}')`;
+    const code = `PHONE-${crypto.randomUUID().slice(0, 8)}`.toUpperCase();
+    sql(`insert into public.offers (title, kind, credits, code, audience) values ('e2e', 'credits', 40, '${code}', 'all');
+      insert into public.offers (title, kind, plan_id, days, user_id, audience) values ('e2e', 'plan', 'pro', 7, ${id}, 'all')`);
+    await page.goto(`${WEB}/menu`);
+    await button(page, 'Plan and credits').click();
+    await button(page, 'Take it').click();
+    await text(page, 'Pro is yours for 7 days.').waitFor();
+    await field(page, 'Code').fill(code);
+    await button(page, 'Use code').click();
+    await text(page, '40 credits').first().waitFor();
+    assert.equal(await page.getByRole('button', { name: /^(Buy|Pay)/ }).count(), 0, 'the app sells nothing');
+    await fits(page, 'plans');
+    await shot(page, 'plans');
+    await page.goto(`${WEB}/create`);
+    await page.getByText(/Uses 1/).filter({ visible: true }).waitFor();
   },
 
   async 'administration and answer mode'(page) {

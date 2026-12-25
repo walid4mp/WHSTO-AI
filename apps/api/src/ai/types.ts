@@ -98,6 +98,8 @@ export interface Route {
   outputUsd: number;
   cachedUsd: number;
   unitUsd: number;
+  /** The lowest plan that may use it. */
+  minRank: number;
   /** A request that starts on a free model never moves to a paid one. */
   billing: 'free' | 'paid';
   strengths: string[];

@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { DEEP_SEARCHES, type Depth, type Doubt, type Locale, type Period, type ResearchStep, type Source, type StreamEvent } from '@whsto/core';
 import type { CallContext } from '../ai/router.ts';
-import { consume, release } from '../context.ts';
+import { consume, release, type Charge } from '../context.ts';
 import { AppError } from '../errors.ts';
 import { selectPassages } from '../files/passages.ts';
 import { checkSchema, checkSystem, gapSystem, planSystem, queriesSchema, searchSystem, researchSystem } from '../modules/prompts.ts';
@@ -77,7 +77,8 @@ export async function research(app: FastifyInstance, ctx: CallContext, question:
   const web = deep || !materials.length;
   const lists: Source[][] = [];
   const notes: string[] = [];
-  let paid = 1;
+  /** The searches after the first, which the caller paid for and gives back itself. */
+  const paid: Charge[] = [];
   let failed = 0;
   const search = async (queries: string[]) => {
     step('search', queries);
@@ -88,22 +89,24 @@ export async function research(app: FastifyInstance, ctx: CallContext, question:
         if (result.notes) notes.push(clean(result.notes));
       } catch (error) {
         if (ctx.signal.aborted) throw error;
-        // The one paid for beforehand is given back by the caller, if nothing comes of the whole question.
-        if (++failed < paid) await release(app, ctx.userId, 'search');
+        failed++;
+        const charge = paid.pop();
+        if (charge) await release(app, ctx.userId, charge);
       }
     }));
   };
   /** As many of these as the user's allowance still covers. */
+  let spent = 1;
   const afford = async (queries: string[]) => {
     const good: string[] = [];
     for (const q of queries) {
-      if (paid >= DEEP_SEARCHES) break;
+      if (spent >= DEEP_SEARCHES) break;
       try {
-        await consume(app, ctx.userId, 'search');
+        paid.push(await consume(app, ctx.userId, 'search'));
       } catch {
         break;
       }
-      paid++;
+      spent++;
       good.push(q);
     }
     return good;
@@ -129,7 +132,7 @@ export async function research(app: FastifyInstance, ctx: CallContext, question:
         hits = pick();
       }
     }
-    if (failed && failed === paid && !materials.length) throw new AppError(502, 'ai_failed');
+    if (failed && failed === spent && !materials.length) throw new AppError(502, 'ai_failed');
     const known = new Set(materials.map((m) => canonical(m.source.url)));
     hits = hits.filter((h) => !known.has(canonical(h.url)));
     if (deep && hits.length) {

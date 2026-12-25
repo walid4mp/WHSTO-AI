@@ -28,7 +28,7 @@ export async function studioRoutes(app: FastifyInstance) {
     request: FastifyRequest, reply: FastifyReply, task: string, kind: UsageKind,
     run: (ctx: CallContext, send: (event: StreamEvent) => void) => Promise<AsyncGenerator<TextEvent, unknown> | void>,
   ) {
-    await consume(app, request.user.id, kind);
+    const charge = await consume(app, request.user.id, kind);
     const ctx = callContext(request, reply, task);
     const stream = openStream(reply);
     let produced = false;
@@ -48,7 +48,7 @@ export async function studioRoutes(app: FastifyInstance) {
     } catch (error) {
       if (!ctx.signal.aborted) {
         if (!(error instanceof AppError)) request.log.error({ err: error }, `${task} failed`);
-        if (!produced) await release(app, request.user.id, kind);
+        if (!produced) await release(app, request.user.id, charge);
         stream.send({ type: 'error', code: error instanceof AppError ? error.code : 'server_error' });
       }
     }

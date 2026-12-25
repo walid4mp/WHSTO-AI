@@ -4,7 +4,7 @@ import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { ZodError } from 'zod';
-import { MAX_FILE_BYTES } from '@whsto/core';
+import { may, MAX_FILE_BYTES, type Feature } from '@whsto/core';
 import type { ProviderAdapter } from './ai/types.ts';
 import { AiRouter, createAdapters } from './ai/router.ts';
 import { registerAuth } from './auth.ts';
@@ -23,13 +23,18 @@ import { fileRoutes } from './modules/files.ts';
 import { mediaRoutes } from './modules/media.ts';
 import { recordRoutes } from './modules/records.ts';
 import { studioRoutes } from './modules/studio.ts';
+import { appRoutes, platformRoutes, supportRoutes } from './modules/platform.ts';
+import { featureOf, Settings } from './settings.ts';
 import { usageRoutes } from './modules/usage.ts';
 import { voiceRoutes } from './modules/voice.ts';
 import { githubRoutes } from './modules/github.ts';
+import { billingRoutes, paymentHook } from './modules/billing.ts';
+import { createPayments } from './payments/index.ts';
+import type { PaymentProvider } from './payments/types.ts';
 import { GitHub } from './research/github.ts';
 import { createPageReader, type PageReader } from './research/page.ts';
 
-export async function buildApp(config: Config, overrides: { adapters?: Map<string, ProviderAdapter>; readPage?: PageReader; github?: GitHub } = {}): Promise<FastifyInstance> {
+export async function buildApp(config: Config, overrides: { adapters?: Map<string, ProviderAdapter>; readPage?: PageReader; github?: GitHub; payments?: PaymentProvider } = {}): Promise<FastifyInstance> {
   const app = Fastify({
     logger: config.NODE_ENV === 'test' ? { level: 'silent' } : {
       level: config.LOG_LEVEL,
@@ -42,7 +47,8 @@ export async function buildApp(config: Config, overrides: { adapters?: Map<strin
   });
   const admin = createAdminDb(config);
   const ai = new AiRouter(admin, overrides.adapters ?? createAdapters(config), app.log);
-  app.decorate('services', { config, admin, ai, readPage: overrides.readPage ?? createPageReader(), github: overrides.github ?? new GitHub(config, admin) });
+  const settings = new Settings(admin);
+  app.decorate('services', { settings, config, admin, ai, readPage: overrides.readPage ?? createPageReader(), github: overrides.github ?? new GitHub(config, admin), payments: overrides.payments ?? createPayments(config) });
   app.decorateRequest('user');
 
   app.setErrorHandler((error: Error & { statusCode?: number; code?: string }, request, reply) => {
@@ -57,6 +63,11 @@ export async function buildApp(config: Config, overrides: { adapters?: Map<strin
     if (status === 429) return send(429, 'rate_limited');
     if (status < 500) return send(status, 'validation');
     request.log.error({ err: error }, 'request failed');
+    // For administrators: where and what kind, never what was sent. Database messages can quote a value, so only their code is kept.
+    const message = /^Database error \w*/.exec(error.message)?.[0] ?? error.message.split('\n')[0]!.replace(/https?:\/\/\S+|"[^"]*"|'[^']*'/g, '…');
+    const place = error.stack?.split('\n').find((l) => l.includes('/src/'))?.replace(/^.*\/src\//, 'src/').replace(/\)$/, '');
+    void admin.rpc('log_error', { p_method: request.method, p_route: request.routeOptions.url ?? '?', p_name: error.name, p_message: message, p_place: place ?? null })
+      .then(({ error: failed }) => { if (failed) request.log.warn({ err: failed }, 'could not keep a fault'); });
     return send(500, 'server_error');
   });
   app.setNotFoundHandler((_request, reply) => reply.status(404).send({ error: { code: 'not_found' } }));
@@ -70,18 +81,33 @@ export async function buildApp(config: Config, overrides: { adapters?: Map<strin
 
   await app.register(async (v1) => {
     v1.get('/capabilities', async () => {
+      const { features } = await settings.get();
+      const on = (...names: Feature[]) => names.every((f) => features[f] !== false);
       const [text, vision, stt, tts, search, image, image_edit, image_cutout, video, video_animate, subtitles] = await Promise.all([
         ai.can('text'), ai.can('text', { vision: true }), ai.can('stt'), ai.can('tts'), ai.can('search'),
         ai.can('image'), ai.can('image', { vision: true }), ai.can('image', { vision: true, transparent: true }),
         ai.can('video'), ai.can('video', { vision: true }), ai.can('stt', { timed: true }),
       ]);
-      return { text, vision, stt, tts, search, image, image_edit, image_cutout, audio_tools: hasFfmpeg(), subtitles: subtitles && hasFfmpeg(), video_tools: hasFfmpeg(), video: video && hasFfmpeg(), video_animate: video_animate && hasFfmpeg(), mock: ai.isMock };
+      const pictures = on('images'), films = on('videos') && hasFfmpeg(), sounds = on('audio') && hasFfmpeg();
+      return {
+        text, vision, stt: stt && on('voice'), tts: tts && on('voice'), search: search && on('search'),
+        image: image && pictures, image_edit: image_edit && pictures, image_cutout: image_cutout && pictures, enlarge: pictures,
+        audio_tools: sounds, subtitles: subtitles && sounds, video_tools: films, video: video && films, video_animate: video_animate && films, mock: ai.isMock,
+      };
     });
+    await v1.register(paymentHook);
+    await v1.register(appRoutes);
     await v1.register(async (secured) => {
       registerAuth(secured);
+      secured.addHook('onRequest', async (request) => {
+        const now = await settings.get();
+        if (now.maintenance && !may(request.user.role, 'overview')) throw new AppError(503, 'maintenance');
+        const feature = featureOf(request.method, request.routeOptions.url);
+        if (feature && now.features[feature] === false) throw new AppError(503, 'feature_off');
+      });
       for (const routes of [
         accountRoutes, conversationRoutes, chatRoutes, fileRoutes, mediaRoutes, recordRoutes,
-        actionRoutes, studioRoutes, voiceRoutes, characterRoutes, usageRoutes, adminRoutes, githubRoutes,
+        actionRoutes, studioRoutes, voiceRoutes, characterRoutes, usageRoutes, adminRoutes, githubRoutes, billingRoutes, supportRoutes, platformRoutes,
       ]) await secured.register(routes);
     });
   }, { prefix: '/v1' });

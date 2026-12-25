@@ -75,7 +75,7 @@ describe('people', () => {
     expect(found).toMatchObject([{ id: user.id, role: 'user', confirmed: true, suspended_at: null }]);
     expect((await helper.json('GET', '/v1/admin/users?q=100%25')).body.items).toEqual([]);
     expect((await helper.json('GET', '/v1/admin/users?role=super_admin')).body.items.map((u: AdminUser) => u.id)).toContain(boss.id);
-    expect((await helper.json('GET', `/v1/admin/users/${user.id}`)).body.limits).toHaveLength(6);
+    expect((await helper.json('GET', `/v1/admin/users/${user.id}`)).body.limits).toHaveLength(7);
     expect((await helper.json('GET', '/v1/admin/overview')).body.days).toHaveLength(14);
   });
   it('suspends an account at once, and gives it back', async () => {
@@ -91,9 +91,9 @@ describe('people', () => {
   });
   it('gives one person their own limits and takes them back', async () => {
     const limit = async (body: object) => (await boss.json('POST', `/v1/admin/users/${helper.id}/limits`, body)).body.limits?.find((l: { kind: string }) => l.kind === 'message');
-    expect(await limit({ kind: 'message', daily: 7, monthly: 9 })).toMatchObject({ daily: 7, monthly: 9, own: true });
+    expect(await limit({ kind: 'message', daily: 7, monthly: 9 })).toMatchObject({ daily: 7, monthly: 9, source: 'own' });
     expect((await helper.json('GET', '/v1/usage')).body.rows[0].day.limit).toBe(7);
-    expect(await limit({ kind: 'message', daily: null, monthly: null })).toMatchObject({ own: false });
+    expect(await limit({ kind: 'message', daily: null, monthly: null })).toMatchObject({ source: 'everyone' });
     expect(await limit({ kind: 'message', daily: -1, monthly: 9 })).toBeUndefined();
   });
 });

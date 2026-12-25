@@ -27,7 +27,7 @@ export async function extractTasks(app: FastifyInstance, ctx: CallContext, text:
 }): Promise<ActionProposal[]> {
   const { ai, admin } = app.services;
   const now = DateTime.now().setZone(options.timezone).toFormat('cccc yyyy-MM-dd HH:mm');
-  await consume(app, ctx.userId, 'message');
+  const charge = await consume(app, ctx.userId, 'message');
   let answer: string;
   try {
     answer = await ai.text({
@@ -36,7 +36,7 @@ export async function extractTasks(app: FastifyInstance, ctx: CallContext, text:
       maxTokens: 8000, effort: 'low', jsonSchema: extractSchema,
     }, ctx, { tier: 'fast' });
   } catch (error) {
-    await release(app, ctx.userId, 'message');
+    await release(app, ctx.userId, charge);
     throw error;
   }
   const { items } = extracted.parse(JSON.parse(answer));

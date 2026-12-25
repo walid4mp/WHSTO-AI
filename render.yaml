@@ -25,6 +25,9 @@ services:
       - { key: OPENROUTER_API_KEY, sync: false }
       - { key: CLOUDFLARE_API_TOKEN, sync: false }
       - { key: CLOUDFLARE_ACCOUNT_ID, sync: false }
+      - { key: WEB_URL, sync: false }
+      - { key: API_URL, sync: false }
+      - { key: CHARGILY_SECRET_KEY, sync: false }
   - type: web
     name: whsto-ai-web
     runtime: docker

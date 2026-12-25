@@ -4,6 +4,7 @@ import { useRef } from 'react';
 import { MAX_CLIPS, MAX_NARRATION, soundName, VOICES } from '@whsto/core';
 import { useAddSound, type useAudioForm } from '@whsto/core/react';
 import { Button, Field, IconButton, Segmented, useToast } from '@/components/ui';
+import { CostNote } from '@/components/cost';
 import { usePreferences } from '@/lib/preferences';
 
 export function AudioForm({ audio }: { audio: ReturnType<typeof useAudioForm> }) {
@@ -55,6 +56,7 @@ export function AudioForm({ audio }: { audio: ReturnType<typeof useAudioForm> })
         </div>
       ) : null}
       {tool === 'clean' ? <p className="field-hint">{t('create.clean_hint')}</p> : tool === 'subtitles' ? <p className="field-hint">{t('create.subtitles_hint')}</p> : null}
+      <CostNote cost={audio.cost} />
       <Button type="submit" variant="primary" icon={Sparkles} disabled={!audio.ready} busy={audio.busy}>{t('create.start')}</Button>
     </form>
   );

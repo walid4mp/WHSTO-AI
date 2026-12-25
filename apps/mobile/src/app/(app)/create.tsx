@@ -7,6 +7,7 @@ import {
 } from '@whsto/core';
 import { mediaLink, useAddSound, useApi, useAudioForm, useSounds, useDeleteMedia, useImageForm, useMedia, useUploadFile, useVideoForm } from '@whsto/core/react';
 import { ArrowUp, AudioLines, Captions, Download, Image as Photo, Pause, Play, Share2, Sparkles, Trash2, X } from '@/components/icons';
+import { CostNote } from '@/components/cost';
 import { Tap } from '@/components/tap';
 import { Btn, Choice, Confirm, Empty, ErrorState, IconBtn, Input, Row, Screen, Sheet, Skeleton, Txt, useToast } from '@/components/ui';
 import { pickFiles, pickImages } from '@/lib/pick';
@@ -66,6 +67,7 @@ function ImageForm({ image }: { image: ReturnType<typeof useImageForm> }) {
       {uses.style ? <Choice label={t('create.style')} value={form.style} onChange={(style) => set({ style })} options={IMAGE_STYLES.map((x) => ({ value: x, label: t(`style.${x}`) }))} /> : null}
       {uses.ratio ? <Choice label={t('create.ratio')} value={form.ratio} onChange={(ratio) => set({ ratio })} options={RATIOS.map((x) => ({ value: x, label: `\u2066${x}\u2069` }))} /> : null}
       {tool === 'enlarge' ? <Txt c="muted">{t('create.enlarge_hint')}</Txt> : null}
+      <CostNote cost={image.cost} />
       <Btn variant="primary" icon={Sparkles} title={t('create.start')} disabled={!image.ready || upload.isPending} busy={image.busy} onPress={() => void image.start().catch(toast.error)} />
     </>
   );
@@ -114,6 +116,7 @@ function VideoForm({ video }: { video: ReturnType<typeof useVideoForm> }) {
       {uses.title && sounds.length ? <Choice label={t('create.soundtrack')} value={form.sound ?? ''} onChange={(sound) => set({ sound: sound || null })} options={[{ value: '', label: t('create.silent') }, ...sounds.map((m) => ({ value: m.id, label: soundName(m, t(`create.${m.tool}` as 'create.edit')) }))]} /> : null}
       <Choice label={t('create.ratio')} value={form.ratio} onChange={(ratio) => set({ ratio })} options={VIDEO_RATIOS.map((x) => ({ value: x, label: `\u2066${x}\u2069` }))} />
       <Choice label={t(uses.captions ? 'create.seconds_each' : 'create.seconds')} value={String(form.seconds)} onChange={(x) => set({ seconds: Number(x) })} options={video.lengths.map((x) => ({ value: String(x), label: String(x) }))} />
+      <CostNote cost={video.cost} />
       <Btn variant="primary" icon={Sparkles} title={t('create.start')} disabled={!video.ready || upload.isPending} busy={video.busy} onPress={() => void video.start().catch(toast.error)} />
       <Txt v="caption" c="muted">{t('create.slow')}</Txt>
     </>
@@ -161,6 +164,7 @@ function AudioForm({ audio }: { audio: ReturnType<typeof useAudioForm> }) {
         <View style={{ flex: 1, minWidth: 0 }}><Input keyboardType="decimal-pad" label={t('create.until')} value={form.end} onChangeText={(end) => set({ end })} /></View>
       </Row> : null}
       {tool === 'clean' ? <Txt v="caption" c="muted">{t('create.clean_hint')}</Txt> : tool === 'subtitles' ? <Txt v="caption" c="muted">{t('create.subtitles_hint')}</Txt> : null}
+      <CostNote cost={audio.cost} />
       <Btn variant="primary" icon={Sparkles} title={t('create.start')} disabled={!audio.ready} busy={audio.busy} onPress={() => void audio.start().catch(toast.error)} />
     </>
   );

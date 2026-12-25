@@ -5,7 +5,7 @@ import { pipeline } from 'node:stream/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp, { type OverlayOptions } from 'sharp';
-import type { CharacterMove, VideoRatio } from '@whsto/core';
+import type { CharacterMove, MarkLook, VideoRatio } from '@whsto/core';
 // Only the list of movements and their sounds. The package itself is for browsers.
 import { ACTS } from '../../../../packages/mascot/src/states.ts';
 import { markSize, markSvg, OPEN } from './watermark.ts';
@@ -239,7 +239,7 @@ export async function character({ size, move, text, seconds }: { size: Size; mov
 
 export interface ExportedVideo extends Size { data: Buffer; poster: Buffer; mime: 'video/mp4'; ext: 'mp4'; seconds: number }
 /** The only way a video leaves the server: with the mark drawn into every frame. There is no switch. */
-export async function exportVideo(original: Buffer, { ai, ratio }: { ai: boolean; ratio?: VideoRatio }, dir: string, signal: AbortSignal): Promise<ExportedVideo> {
+export async function exportVideo(original: Buffer, { ai, ratio, look }: { ai: boolean; ratio?: VideoRatio; look?: MarkLook }, dir: string, signal: AbortSignal): Promise<ExportedVideo> {
   const source = join(dir, 'original.mp4');
   await writeFile(source, original);
   const { sound, ...was } = await probe(source, signal);
@@ -248,12 +248,12 @@ export async function exportVideo(original: Buffer, { ai, ratio }: { ai: boolean
   const shape = ratio ? FRAMES[ratio] : was;
   const down = Math.min(1, 720 / Math.min(shape.width, shape.height));
   const size = { width: Math.round((shape.width * down) / 2) * 2, height: Math.round((shape.height * down) / 2) * 2 };
-  const mark = markSize(size.width, size.height);
+  const mark = markSize(size.width, size.height, look);
   const stamp = join(dir, 'mark.png');
-  await writeFile(stamp, await sharp(markSvg(mark.width, mark.height)).png().toBuffer());
+  await writeFile(stamp, await sharp(markSvg(mark.width, mark.height, look)).png().toBuffer());
   const out = join(dir, 'export.mp4');
   await ffmpeg([...file(source), ...file(stamp),
-    '-filter_complex', `[0:v]scale=${size.width}:${size.height}:force_original_aspect_ratio=increase,crop=${size.width}:${size.height},setsar=1[v];[v][1:v]overlay=W-w-${mark.margin}:H-h-${mark.margin}[o]`,
+    '-filter_complex', `[0:v]scale=${size.width}:${size.height}:force_original_aspect_ratio=increase,crop=${size.width}:${size.height},setsar=1[v];[v][1:v]overlay=${mark.left}:${mark.top}[o]`,
     '-map', '[o]', ...(sound ? ['-map', '0:a:0', '-c:a', 'aac', '-b:a', '128k'] : []), ...X264, '-preset', 'veryfast', '-crf', '24', '-maxrate', '5M', '-bufsize', '10M',
     '-map_metadata', '-1', '-metadata', `comment=Made with WHSTO AI${ai ? ' (trainedAlgorithmicMedia)' : ''}`, '-movflags', '+faststart', out], signal);
   const { seconds } = await probe(out, signal);

@@ -58,7 +58,7 @@ const METHODS: Partial<Record<Capability, keyof ProviderAdapter>> = {
 };
 const mockRoute = (capability: Capability, tier: Route['tier']): Route => ({
   provider: 'mock', model: 'simulator', capability, tier, vision: true, priority: 0,
-  inputUsd: 0, outputUsd: 0, cachedUsd: 0, unitUsd: 0, billing: 'free', strengths: [],
+  inputUsd: 0, outputUsd: 0, cachedUsd: 0, unitUsd: 0, billing: 'free', strengths: [], minRank: 0,
 });
 export const mockCatalog: Route[] = [
   mockRoute('text', 'smart'), mockRoute('text', 'fast'), mockRoute('stt', 'smart'), mockRoute('tts', 'smart'), mockRoute('search', 'smart'), mockRoute('image', 'smart'), mockRoute('video', 'smart'),
@@ -66,6 +66,11 @@ export const mockCatalog: Route[] = [
 
 export interface CallContext { userId: string; task: string; signal: AbortSignal }
 interface Needs { strength?: string; tier?: Route['tier']; vision?: boolean; pdf?: boolean; transparent?: boolean; timed?: boolean }
+
+/** What a call produced or read, when tokens do not say it. */
+interface Sound { data: Buffer; name: string; mime: string; seconds?: number }
+interface Made { unit: 'image' | 'video_second' | 'audio_second' | 'speech_char' | 'search'; units: number }
+const listened = (seconds?: number): Made | undefined => (seconds ? { unit: 'audio_second', units: Math.round(seconds * 100) / 100 } : undefined);
 
 export function costOf(route: Route, usage: TokenUsage): number {
   return (usage.input * route.inputUsd + usage.output * route.outputUsd + usage.cached * route.cachedUsd) / 1e6 + route.unitUsd;
@@ -143,7 +148,7 @@ export class AiRouter {
       const routes = rows.map((r): Route => ({
         provider: r.provider_id, model: r.model, capability: r.capability, tier: r.tier, vision: r.vision, priority: r.priority,
         inputUsd: Number(r.input_usd_per_mtok), outputUsd: Number(r.output_usd_per_mtok),
-        cachedUsd: Number(r.cached_usd_per_mtok), unitUsd: Number(r.unit_usd), billing: r.billing, strengths: r.strengths ?? [],
+        cachedUsd: Number(r.cached_usd_per_mtok), unitUsd: Number(r.unit_usd), billing: r.billing, strengths: r.strengths ?? [], minRank: r.min_rank ?? 0,
       }));
       this.catalog = { routes, at: Date.now() };
       return routes;
@@ -169,9 +174,13 @@ export class AiRouter {
     return (await this.routes(capability, needs)).length > 0;
   }
 
-  private async select(capability: Capability, needs: Needs = {}): Promise<Route[]> {
-    const routes = await this.routes(capability, needs);
-    if (!routes.length) throw new AppError(503, 'ai_unavailable');
+  private async select(capability: Capability, ctx: CallContext, needs: Needs = {}): Promise<Route[]> {
+    const all = await this.routes(capability, needs);
+    if (!all.length) throw new AppError(503, 'ai_unavailable');
+    // Some models may be kept for a plan. Asked only when there are any, as today there are none.
+    const rank = all.some((r) => r.minRank > 0) ? Number((await this.db.rpc('plan_rank', { p_user: ctx.userId }).throwOnError()).data) : 0;
+    const routes = all.filter((r) => r.minRank <= rank);
+    if (!routes.length) throw new AppError(403, 'plan_needed');
     const [spend, settings] = await Promise.all([
       this.db.rpc('ai_spend_today'),
       this.db.from('app_settings').select('key, value').in('key', ['daily_budget_usd', 'paid_models']),
@@ -184,7 +193,7 @@ export class AiRouter {
     return allowed;
   }
 
-  private async record(route: Route, ctx: CallContext, usage: TokenUsage, startedAt: number, error: unknown) {
+  private async record(route: Route, ctx: CallContext, usage: TokenUsage, startedAt: number, error: unknown, made?: Made) {
     const aborted = ctx.signal.aborted;
     const used = usage.input + usage.output + usage.cached > 0;
     const { error: dbError } = await this.db.from('usage_records').insert({
@@ -194,6 +203,7 @@ export class AiRouter {
       input_tokens: usage.input, output_tokens: usage.output, cached_tokens: usage.cached,
       cost_usd: error && !used ? 0 : costOf(route, usage),
       latency_ms: Date.now() - startedAt,
+      ...(made && !error ? made : {}),
     });
     if (dbError) this.log.error({ err: dbError }, 'could not record AI usage');
   }
@@ -203,7 +213,7 @@ export class AiRouter {
    * anything. After output or a tool call the failure is final: a restart would repeat them.
    */
   async *streamText(request: TextRequest, ctx: CallContext, needs: Needs = {}): AsyncGenerator<TextEvent, Route> {
-    const routes = await this.select('text', {
+    const routes = await this.select('text', ctx, {
       ...needs,
       vision: needs.vision || request.messages.some((m) => m.parts.some((p) => p.type === 'image')),
     });
@@ -257,13 +267,13 @@ export class AiRouter {
     return out;
   }
 
-  private async once<T>(capability: Capability, ctx: CallContext, call: (a: ProviderAdapter, r: Route, u: TokenUsage) => Promise<T>, needs: Needs = {}): Promise<T> {
-    for (const route of await this.select(capability, needs)) {
+  private async once<T>(capability: Capability, ctx: CallContext, call: (a: ProviderAdapter, r: Route, u: TokenUsage) => Promise<T>, needs: Needs = {}, made?: Made): Promise<T> {
+    for (const route of await this.select(capability, ctx, needs)) {
       const usage: TokenUsage = { input: 0, output: 0, cached: 0 };
       const startedAt = Date.now();
       try {
         const result = await call(this.adapters.get(route.provider)!, route, usage);
-        await this.record(route, ctx, usage, startedAt, null);
+        await this.record(route, ctx, usage, startedAt, null, made);
         return result;
       } catch (error) {
         await this.record(route, ctx, usage, startedAt, error);
@@ -276,28 +286,28 @@ export class AiRouter {
     throw new AppError(502, 'ai_failed');
   }
 
-  transcribe(audio: { data: Buffer; name: string; mime: string }, ctx: CallContext): Promise<string> {
-    return this.once('stt', ctx, (a, r) => a.transcribe!(r.model, audio, ctx.signal));
+  transcribe(audio: Sound, ctx: CallContext): Promise<string> {
+    return this.once('stt', ctx, (a, r) => a.transcribe!(r.model, audio, ctx.signal), {}, listened(audio.seconds));
   }
   /** `english` turns the request into English for models that need it. */
   image(call: ImageCall, english: () => Promise<string>, ctx: CallContext): Promise<{ data: Buffer; route: Route }> {
     return this.once('image', ctx, async (a, r, u) => ({
       data: await a.image!(r.model, a.englishOnly ? { ...call, prompt: await english() } : call, u, ctx.signal), route: r,
-    }), { vision: call.images.length > 0, transparent: call.transparent });
+    }), { vision: call.images.length > 0, transparent: call.transparent }, { unit: 'image', units: 1 });
   }
   video(call: VideoCall, ctx: CallContext): Promise<{ data: Buffer; route: Route }> {
-    return this.once('video', ctx, async (a, r, u) => ({ data: await a.video!(r.model, call, u, ctx.signal), route: r }), { vision: call.image !== null });
+    return this.once('video', ctx, async (a, r, u) => ({ data: await a.video!(r.model, call, u, ctx.signal), route: r }), { vision: call.image !== null }, { unit: 'video_second', units: call.seconds });
   }
-  subtitles(audio: { data: Buffer; name: string; mime: string }, ctx: CallContext): Promise<{ lines: Line[]; route: Route }> {
-    return this.once('stt', ctx, async (a, r) => ({ lines: await a.transcribeTimed!(r.model, audio, ctx.signal), route: r }), { timed: true });
+  subtitles(audio: Sound, ctx: CallContext): Promise<{ lines: Line[]; route: Route }> {
+    return this.once('stt', ctx, async (a, r) => ({ lines: await a.transcribeTimed!(r.model, audio, ctx.signal), route: r }), { timed: true }, listened(audio.seconds));
   }
   speak(text: string, voice: Voice, ctx: CallContext): Promise<{ data: Buffer; mime: string; route: Route }> {
-    return this.once('tts', ctx, async (a, r, u) => ({ ...await a.speak!(r.model, text, voice, u, ctx.signal), route: r }));
+    return this.once('tts', ctx, async (a, r, u) => ({ ...await a.speak!(r.model, text, voice, u, ctx.signal), route: r }), {}, { unit: 'speech_char', units: text.length });
   }
   embed(texts: string[], ctx: CallContext): Promise<number[][]> {
     return this.once('embeddings', ctx, (a, r, u) => a.embed!(r.model, texts, u, ctx.signal));
   }
   search(query: string, ctx: CallContext, period: Period = 'any'): Promise<SearchResult> {
-    return this.once('search', ctx, (a, r, u) => a.search!(r.model, query, u, ctx.signal, period));
+    return this.once('search', ctx, (a, r, u) => a.search!(r.model, query, u, ctx.signal, period), {}, { unit: 'search', units: 1 });
   }
 }

@@ -2,7 +2,7 @@
 // Usage: npm run build:web && npm run test:e2e [-- name-filter]
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { admin, API, at, createUser, loadPlaywright, mailedCode, makeOwner, PASSWORD, startStack, supabaseEnv, WEB } from './stack.mjs';
+import { admin, API, at, createUser, loadPlaywright, mailedCode, makeOwner, PASSWORD, sql, startStack, supabaseEnv, WEB } from './stack.mjs';
 
 const supabase = supabaseEnv();
 const { chromium } = loadPlaywright();
@@ -92,6 +92,60 @@ const tests = {
     await page.goto(`${WEB}/chat`);
     await page.getByRole('heading', { name: 'Start with a question' }).waitFor();
     assert.equal(await page.locator('.mascot').count(), 0);
+  },
+
+  async 'plans and credits: gifts, codes, the cost before starting, and paying (simulated provider)'({ page }) {
+    const email = await signedIn(page);
+    const id = `(select id from auth.users where email = '${email}')`;
+    const main = page.getByRole('main');
+    const code = `E2E-${crypto.randomUUID().slice(0, 8)}`.toUpperCase();
+    sql(`insert into public.offers (title, kind, credits, code, audience) values ('e2e', 'credits', 40, '${code}', 'all');
+      insert into public.offers (title, kind, plan_id, days, user_id, audience) values ('e2e', 'plan', 'pro', 7, ${id}, 'all')`);
+    await page.goto(`${WEB}/plans`);
+    await main.getByRole('heading', { name: 'Free', exact: true }).waitFor();
+    await main.getByText('Nothing can be bought yet.', { exact: false }).waitFor();
+    assert.equal(await main.getByRole('button', { name: /^Buy/ }).count(), 0, 'nothing is for sale while payments are closed');
+    await main.getByRole('button', { name: 'Take it' }).click();
+    await page.getByText('Pro is yours for 7 days.', { exact: false }).waitFor();
+    await main.getByRole('heading', { name: 'Pro', exact: true }).waitFor();
+    await main.getByLabel('Code', { exact: true }).fill(code.toLowerCase());
+    await main.getByRole('button', { name: 'Use code' }).click();
+    await main.getByRole('heading', { name: '40 credits' }).waitFor();
+    await main.getByText('+40').waitFor();
+    await shot(page, 'plans');
+    // The cost is said before anything starts.
+    await page.goto(`${WEB}/create`);
+    await main.locator('.cost').filter({ hasText: 'Uses 1' }).waitFor();
+    sql(`insert into public.user_usage_limits values (${id}, 'create', 0, 0)`);
+    await page.reload();
+    await main.locator('.cost').filter({ hasText: 'credits' }).waitFor();
+    // Paying, with the provider played by the test: the page trusts only what the server says on the way back.
+    const answer = (route, body) => route.fulfill({ json: body, headers: { 'access-control-allow-origin': WEB, 'access-control-allow-credentials': 'true' } });
+    const payment = crypto.randomUUID();
+    let paid = false;
+    await page.route(`**/v1/billing`, async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const response = await route.fetch();
+      const body = await response.json();
+      return route.fulfill({ response, json: { ...body, payments: { provider: 'chargily', test: false }, plans: body.plans.map((p) => (p.id === 'free' ? p : { ...p, price: 1200 })) } });
+    });
+    const plain = (fn) => (route) => (route.request().method() === 'OPTIONS' ? route.continue() : fn(route));
+    await page.route(`**/v1/billing/quote`, plain((route) => answer(route, { plan_id: 'vip', pack_id: null, days: 30, credits: null, list_price: 1200, percent: route.request().postDataJSON().code ? 25 : 0, amount: route.request().postDataJSON().code ? 900 : 1200, currency: 'DZD', offer_id: null })));
+    await page.route(`**/v1/billing/checkout`, plain((route) => answer(route, { id: payment, url: `${WEB}/plans?payment=${payment}` })));
+    await page.route(`**/v1/billing/payments/${payment}/check`, plain((route) => answer(route, { id: payment, plan_id: 'vip', pack_id: null, days: 30, credits: null, amount: 900, currency: 'DZD', status: paid ? 'paid' : 'pending', live: true, invoice: null, created_at: new Date().toISOString(), paid_at: null })));
+    await page.goto(`${WEB}/plans`);
+    await main.getByRole('button', { name: 'Buy VIP' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel(/Discount code/).fill('SALE');
+    await dialog.getByRole('button', { name: 'Apply' }).click();
+    await dialog.getByText('25% off').waitFor();
+    await shot(page, 'checkout');
+    await dialog.getByRole('button', { name: /^Pay/ }).click();
+    await page.waitForURL(`**/plans?payment=${payment}`);
+    await main.getByRole('status').filter({ hasText: /payment/i }).waitFor();
+    assert.equal(await main.getByText('Paid. What you bought is ready.').count(), 0, 'coming back is not being paid');
+    paid = true;
+    await main.getByText('Paid. What you bought is ready.').waitFor({ timeout: 20_000 });
   },
 
   async 'administration: roles, limits, models and trail, hidden from everybody else'({ page }) {
@@ -647,7 +701,7 @@ const tests = {
     await page.locator('.welcome-copy').waitFor();
     await fits(page, '/welcome');
     await signedIn(page, { locale: 'ar', name: 'لينا' });
-    for (const path of ['/home', '/chat', '/chats', '/voice', '/vision', '/files', '/memory', '/studio', '/studio?tool=email', '/create', '/character', '/tasks', '/reminders', '/search', '/code', '/actions', '/usage', '/settings', '/menu']) {
+    for (const path of ['/home', '/chat', '/chats', '/voice', '/vision', '/files', '/memory', '/studio', '/studio?tool=email', '/create', '/character', '/tasks', '/reminders', '/search', '/code', '/actions', '/plans', '/usage', '/settings', '/menu']) {
       await page.goto(WEB + path);
       await page.locator('main h1').first().waitFor();
       await page.waitForLoadState('networkidle');

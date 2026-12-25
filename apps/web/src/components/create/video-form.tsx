@@ -6,6 +6,7 @@ import { useSounds, useUploadFile, type useVideoForm } from '@whsto/core/react';
 import { useDrop } from '@/components/composer';
 import { Button, Field, IconButton, Segmented, useToast } from '@/components/ui';
 import { prepareFile } from '@/lib/browser';
+import { CostNote } from '@/components/cost';
 import { usePreferences } from '@/lib/preferences';
 
 export function VideoForm({ video }: { video: ReturnType<typeof useVideoForm> }) {
@@ -64,6 +65,7 @@ export function VideoForm({ video }: { video: ReturnType<typeof useVideoForm> })
       {uses.title && sounds.length ? <Field label={t('create.soundtrack')}><select className="input" value={form.sound ?? ''} onChange={(e) => set({ sound: e.target.value || null })}><option value="">{t('create.silent')}</option>{sounds.map((m) => <option key={m.id} value={m.id}>{soundName(m, t(`create.${m.tool}` as 'create.edit'))}</option>)}</select></Field> : null}
       <Segmented label={t('create.ratio')} value={form.ratio} onChange={(ratio) => set({ ratio })} options={VIDEO_RATIOS.map((x) => ({ value: x, label: `\u2066${x}\u2069` }))} />
       <Field label={t(uses.captions ? 'create.seconds_each' : 'create.seconds')}><select className="input" value={form.seconds} onChange={(e) => set({ seconds: Number(e.target.value) })}>{video.lengths.map((x) => <option key={x} value={x}>{x}</option>)}</select></Field>
+      <CostNote cost={video.cost} />
       <Button type="submit" variant="primary" icon={Sparkles} disabled={!video.ready || upload.isPending} busy={video.busy}>{t('create.start')}</Button>
       <p className="field-hint">{t('create.slow')}</p>
     </form>

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { TABLE_TYPES, type Source } from '@whsto/core';
 import type { CallContext } from '../ai/router.ts';
 import type { ToolSpec } from '../ai/types.ts';
-import { consume, release } from '../context.ts';
+import { consume, release, type Charge } from '../context.ts';
 import { ok, type Db } from '../db.ts';
 import { AppError } from '../errors.ts';
 import { askTable, COMPARISONS, TABLE_OPERATIONS, tablesIn } from '../files/table.ts';
@@ -81,8 +81,9 @@ export async function readingTools(app: FastifyInstance, db: Db, conversationId:
     const value = parsed.data;
     if ('query' in value) {
       if (++used.search > MAX_SEARCHES) return 'No more searches are allowed for this message. Answer with what you have.';
+      let charge: Charge;
       try {
-        await consume(app, ctx.userId, 'search');
+        charge = await consume(app, ctx.userId, 'search');
       } catch {
         return 'The user has reached their web search limit. Say so, and answer without searching.';
       }
@@ -96,7 +97,7 @@ export async function readingTools(app: FastifyInstance, db: Db, conversationId:
         options.onSources(sources);
         return answer;
       } catch {
-        await release(app, ctx.userId, 'search');
+        await release(app, ctx.userId, charge);
         return 'The search failed. Tell the user you could not check the web.';
       }
     }

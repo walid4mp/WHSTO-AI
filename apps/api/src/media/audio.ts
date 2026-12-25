@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ffmpeg, file, probe } from './video.ts';
+import { ffmpeg, file, hasFfmpeg, probe } from './video.ts';
 
 const MP3 = ['-vn', '-ar', '44100', '-c:a', 'libmp3lame'];
 /** Steady loudness, so parts from different places sound alike. */
@@ -44,6 +44,18 @@ export async function joinSounds(parts: AsyncIterable<Buffer>, dir: string, sign
   await ffmpeg([...inputs, '-filter_complex', `${chains.join(';')};${chains.map((_, i) => `[a${i}]`).join('')}concat=n=${chains.length}:v=0:a=1[o]`,
     '-map', '[o]', ...MP3, '-b:a', '160k', '-metadata', 'comment=Made with WHSTO AI', out], signal);
   return save(out, dir, signal);
+}
+/** How long a recording is. Zero when that cannot be told, which must not stop anything. */
+export async function soundSeconds(data: Buffer, signal: AbortSignal): Promise<number> {
+  if (!hasFfmpeg()) return 0;
+  const dir = await mkdtemp(join(tmpdir(), 'whsto-'));
+  try {
+    return (await probe(await put(data, 'in', dir), signal)).seconds || 0;
+  } catch {
+    return 0;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 /** Small enough for speech recognition: one channel, 16 kHz. Null when there is no sound. */
 export async function forListening(data: Buffer, dir: string, signal: AbortSignal): Promise<Buffer | null> {

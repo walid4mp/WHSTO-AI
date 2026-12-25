@@ -16,7 +16,7 @@ export async function characterRoutes(app: FastifyInstance) {
     const { topic, children, locale } = familyTalkSchema.parse(request.body);
     if (!await ai.can('text')) throw new AppError(503, 'ai_unavailable');
     const members = familyOf(children);
-    await consume(app, request.user.id, 'message');
+    const charge = await consume(app, request.user.id, 'message');
     try {
       const text = await ai.text({
         system: familySystem(members.map(about), FAMILY_ACTS, locale),
@@ -29,7 +29,7 @@ export async function characterRoutes(app: FastifyInstance) {
       if (!good.length) throw new AppError(502, 'ai_failed');
       return { lines: good };
     } catch (error) {
-      await release(app, request.user.id, 'message');
+      await release(app, request.user.id, charge);
       if (error instanceof SyntaxError || error instanceof z.ZodError) throw new AppError(502, 'ai_failed');
       throw error;
     }

@@ -1,7 +1,9 @@
+import { router } from 'expo-router';
 import { View } from 'react-native';
-import { formatMoment } from '@whsto/core';
+import { formatMoment, formatNumber, type Usage as UsageData } from '@whsto/core';
 import { useUsage } from '@whsto/core/react';
-import { Item, Meter, QueryView, Screen, Txt } from '@/components/ui';
+import { Gem } from '@/components/icons';
+import { Btn, Item, Meter, QueryView, Screen, Txt } from '@/components/ui';
 import { useUi } from '@/lib/preferences';
 
 export default function Usage() {
@@ -31,6 +33,9 @@ export default function Usage() {
                 </View>
               </Item>
             ))}</View>
+            <Btn title={t('nav.plans')} icon={Gem} onPress={() => router.push('/plans')} />
+            <View style={{ gap: 8 }}><Txt v="lead" w={600} accessibilityRole="header">{t('usage.totals')}</Txt>
+              {(Object.keys(data.totals) as (keyof UsageData['totals'])[]).map((k) => <View key={k} style={{ flexDirection: 'row', gap: 12 }}><Txt c="muted" style={{ flex: 1 }}>{t(`usage.${k}`)}</Txt><Txt>{formatNumber(data.totals[k], locale)}</Txt></View>)}</View>
             <View><Txt c="muted">{`${t('usage.today')}: ${t('usage.resets', { time: formatMoment(data.day_resets_at, locale) })}`}</Txt><Txt c="muted">{`${t('usage.month')}: ${t('usage.resets', { time: formatMoment(data.month_resets_at, locale) })}`}</Txt></View>
           </>
         )}

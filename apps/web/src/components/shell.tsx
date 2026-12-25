@@ -1,6 +1,6 @@
 'use client';
 import {
-  Activity, AlarmClock, Bell, Brain, CodeXml, Eye, Files, Globe, Home, LayoutGrid, ListTodo, MessageSquare, Mic,
+  Activity, AlarmClock, Bell, Brain, CodeXml, Eye, Files, Gem, Globe, Home, LayoutGrid, ListTodo, MessageSquare, Mic,
   PenLine, Plus, Settings, Shirt, ShieldCheck, ShieldUser, WandSparkles, type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -36,6 +36,7 @@ export const NAV: NavItem[] = [
 ];
 export const ADMIN: NavItem = { href: '/admin', label: 'nav.admin', icon: ShieldUser };
 export const MORE: NavItem[] = [
+  { href: '/plans', label: 'nav.plans', icon: Gem },
   { href: '/usage', label: 'nav.usage', icon: Activity },
   { href: '/settings', label: 'nav.settings', icon: Settings },
 ];

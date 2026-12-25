@@ -107,7 +107,9 @@ describe('deep research', () => {
   it('plans, searches, reads, writes and checks, and counts every search', async () => {
     const events = await ask('Is solar power growing?', { depth: 'deep' });
     expect(pick(events, 'step').map((e) => e.step)).toEqual(['plan', 'search', 'search', 'read', 'write', 'check']);
-    expect(searches.map((s) => s.query)).toEqual(['simulated first query', 'simulated second query', 'simulated follow-up']);
+    // The first two run side by side, so either may arrive first.
+    const asked = searches.map((s) => s.query);
+    expect([asked.slice(0, 2).sort(), asked.slice(2)]).toEqual([['simulated first query', 'simulated second query'], ['simulated follow-up']]);
     expect(await spent()).toBe(3);
     expect(3).toBeLessThanOrEqual(DEEP_SEARCHES);
     expect(opened.sort()).toEqual(['https://example.com/one', 'https://example.org/two']);

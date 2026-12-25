@@ -3,9 +3,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import type { Media, VideoRatio } from '@whsto/core';
+import type { Media, UsageKind, VideoRatio } from '@whsto/core';
 import type { CallContext } from '../ai/router.ts';
-import { consume, release, type User } from '../context.ts';
+import { consume, needRoom, release, type Charge, type User } from '../context.ts';
 import { ok } from '../db.ts';
 import { AppError } from '../errors.ts';
 import { createQueue } from './queue.ts';
@@ -41,6 +41,9 @@ export interface Desk {
   heavy: <T>(work: () => Promise<T>) => Promise<T>;
 }
 
+/** One creation of any sort. */
+export const ONE = { kind: 'create', amount: 1 } as const;
+
 /** Records work, answers at once, and finishes in the background: closing the page loses nothing. */
 export function createJobs(app: FastifyInstance) {
   const { admin } = app.services;
@@ -53,29 +56,30 @@ export function createJobs(app: FastifyInstance) {
   async function giveUpOnStale(userId: string) {
     for (const [kind, age] of Object.entries(STALE_MS)) {
       const rows = ok(await admin.from('media').update({ status: 'failed', error_code: 'interrupted' }).eq('user_id', userId).eq('kind', kind).eq('status', 'running')
-        .lt('created_at', new Date(Date.now() - age).toISOString()).select('charged'));
-      const charged = rows.filter((r) => r.charged).length;
-      if (charged) await release(app, userId, 'create', charged);
+        .lt('created_at', new Date(Date.now() - age).toISOString()).select('charge'));
+      for (const { charge } of rows) if (charge) await release(app, userId, charge as Charge);
     }
   }
 
-  async function begin(user: User, row: { kind: Kind; tool: string; prompt: string; options: Record<string, unknown>; parent_id: string | null }, charge: boolean, work: (desk: Desk) => Promise<Result>): Promise<Media> {
+  async function begin(user: User, row: { kind: Kind; tool: string; prompt: string; options: Record<string, unknown>; parent_id: string | null }, cost: { kind: UsageKind; amount: number } | null, work: (desk: Desk) => Promise<Result>): Promise<Media> {
     await giveUpOnStale(user.id);
     const { count } = await admin.from('media').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('status', 'running').throwOnError();
     if ((count ?? 0) >= WAITING) throw new AppError(429, 'media_busy');
-    if (charge) await consume(app, user.id, 'create');
+    await needRoom(app, user.id);
+    const rank = Number((await admin.rpc('plan_rank', { p_user: user.id }).throwOnError()).data);
+    const charge = cost && await consume(app, user.id, cost.kind, cost.amount);
     let created: Row;
     try {
-      created = ok(await admin.from('media').insert({ ...row, user_id: user.id, charged: charge }).select(MEDIA_COLUMNS).single()) as unknown as Row;
+      created = ok(await admin.from('media').insert({ ...row, user_id: user.id, charge }).select(MEDIA_COLUMNS).single()) as unknown as Row;
     } catch (error) {
-      if (charge) await release(app, user.id, 'create');
+      if (charge) await release(app, user.id, charge);
       throw error;
     }
-    void queues[row.kind](() => finish(user.id, created, charge, work)).catch((error: unknown) => app.log.error({ err: error, media: created.id }, 'could not finish media'));
+    void queues[row.kind](() => finish(user.id, created, charge, work), rank).catch((error: unknown) => app.log.error({ err: error, media: created.id }, 'could not finish media'));
     return { ...created, url: null, poster: null };
   }
 
-  async function finish(userId: string, { id, kind }: Row, charge: boolean, work: (desk: Desk) => Promise<Result>) {
+  async function finish(userId: string, { id, kind }: Row, charge: Charge | null, work: (desk: Desk) => Promise<Result>) {
     const saved: [string, string][] = [];
     const store = async (bucket: string, path: string, data: Buffer, contentType: string) => {
       saved.push([bucket, path]);
@@ -88,7 +92,8 @@ export function createJobs(app: FastifyInstance) {
     try {
       const signal = AbortSignal.any([stopping.signal, AbortSignal.timeout(STALE_MS[kind] / 2)]);
       const made = await work({ ctx: { userId, task: kind, signal }, dir, heavy });
-      const copy = made.file ? { ...made.file, width: null, height: null, poster: null } : kind === 'video' ? { ...await heavy(() => exportVideo(made.original, made, dir, signal)) } : { ...await exportImage(made.original, made), seconds: null, poster: null };
+      const { watermark: look } = await app.services.settings.get();
+      const copy = made.file ? { ...made.file, width: null, height: null, poster: null } : kind === 'video' ? { ...await heavy(() => exportVideo(made.original, { ...made, look }, dir, signal)) } : { ...await exportImage(made.original, { ...made, look }), seconds: null, poster: null };
       const change = {
         original_path: made.file ? null : await store('originals', `${userId}/${id}`, made.original, 'application/octet-stream'),
         path: await store('media', `${userId}/${id}.${copy.ext}`, copy.data, copy.mime),
@@ -104,7 +109,7 @@ export function createJobs(app: FastifyInstance) {
       const code = error instanceof AppError ? error.code : stopping.signal.aborted ? 'interrupted' : 'server_error';
       if (!(error instanceof AppError)) app.log.error({ err: error, media: id }, 'media failed');
       const failed = ok(await admin.from('media').update({ status: 'failed', error_code: code }).eq('id', id).eq('status', 'running').select('id'));
-      if (charge && failed.length) await release(app, userId, 'create');
+      if (charge && failed.length) await release(app, userId, charge);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

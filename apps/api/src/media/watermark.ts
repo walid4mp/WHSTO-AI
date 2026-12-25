@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import { DEFAULT_LOOK, type MarkLook } from '@whsto/core';
 
 // Rendering is bursty and the server is small: one thread and no cache keep memory low.
 sharp.concurrency(1);
@@ -13,15 +14,20 @@ const WORD = 'M41.1 -28.1 33.8 0H25.5L21 -18.5L16.4 0H8.1L1 -28.1H8.3L12.4 -7.6L
 const SHAPES = `<g transform="translate(4 4) scale(.75)"><path d="M8 18 Q19 66 32 32 Q45 66 56 18" fill="none" stroke-width="8" stroke-linecap="round"/><circle cx="32" cy="13" r="5.5" stroke="none"/></g><path transform="translate(56 42)" d="${WORD}" stroke="none"/>`;
 
 /** The mark for a picture or video of this size: readable, but never more than a third of the width. */
-export function markSize(width: number, height: number) {
-  const w = Math.max(24, Math.round(Math.min(width / 3, Math.max(Math.min(width, height) * 0.24, 72))));
-  return { width: w, height: Math.max(6, Math.round((w * HEIGHT) / WIDTH)), margin: Math.round(Math.min(width, height) * 0.025) };
+export function markSize(width: number, height: number, look: MarkLook = DEFAULT_LOOK) {
+  const w = Math.max(24, Math.round(Math.min(width / 3, Math.max(Math.min(width, height) * 0.24, 72) * look.size)));
+  const h = Math.max(6, Math.round((w * HEIGHT) / WIDTH));
+  const margin = Math.round(Math.min(width, height) * 0.025);
+  return {
+    width: w, height: h, margin,
+    left: Math.max(0, look.corner.endsWith('left') ? margin : width - w - margin), top: Math.max(0, look.corner.startsWith('top') ? margin : height - h - margin),
+  };
 }
 /** White with a dark edge, so it shows on any background. */
-export function markSvg(width: number, height: number) {
+export function markSvg(width: number, height: number, { opacity }: MarkLook = DEFAULT_LOOK) {
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${WIDTH} ${HEIGHT}">
 <g fill="#0a0b1e" stroke="#0a0b1e" opacity=".55" transform="translate(1.6 1.8)">${SHAPES}</g>
-<g fill="#fff" stroke="#fff" opacity=".9">${SHAPES}</g></svg>`);
+<g fill="#fff" stroke="#fff" opacity="${opacity}">${SHAPES}</g></svg>`);
 }
 
 /** Says inside the file what made it, in the field other programs read. */
@@ -30,13 +36,13 @@ const xmp = (ai: boolean) => `<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczk
 export interface Exported { data: Buffer; mime: 'image/jpeg' | 'image/png'; ext: 'jpg' | 'png'; width: number; height: number }
 
 /** The only way a picture leaves the server: with the mark drawn into its pixels. There is no switch. */
-export async function exportImage(original: Buffer, { ai }: { ai: boolean }): Promise<Exported> {
+export async function exportImage(original: Buffer, { ai, look }: { ai: boolean; look?: MarkLook }): Promise<Exported> {
   const { data: raw, info } = await sharp(original, OPEN).rotate().toColourspace('srgb').png({ compressionLevel: 1 }).toBuffer({ resolveWithObject: true });
   const { width, height } = info;
-  const mark = markSize(width, height);
+  const mark = markSize(width, height, look);
   const see = info.channels === 4 && !(await sharp(raw).stats()).isOpaque;
   const marked = sharp(raw).composite([{
-    input: markSvg(mark.width, mark.height), left: Math.max(0, width - mark.width - mark.margin), top: Math.max(0, height - mark.height - mark.margin),
+    input: markSvg(mark.width, mark.height, look), left: mark.left, top: mark.top,
   }]).withXmp(xmp(ai));
   const data = see ? await marked.png({ compressionLevel: 8 }).toBuffer() : await marked.flatten({ background: '#fff' }).jpeg({ quality: 92, mozjpeg: true }).toBuffer();
   return { data, mime: see ? 'image/png' : 'image/jpeg', ext: see ? 'png' : 'jpg', width, height };

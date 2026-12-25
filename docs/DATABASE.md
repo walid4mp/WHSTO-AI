@@ -33,6 +33,8 @@ Postgres on Supabase. Migrations are in `supabase/migrations`; apply them with `
 | `usage_records` | One row per model call: tokens, cost, latency, outcome | Read |
 | `usage_limits`, `user_usage_limits`, `usage_counters` | Defaults, per-person overrides, current use | Read |
 | `ai_providers`, `ai_model_catalog`, `app_settings` | Routing, prices, daily budget | None |
+| `plans`, `plan_limits`, `credit_packs`, `credit_prices`, `offers`, `offer_uses` | What there is to have, and who used an offer | None |
+| `subscriptions`, `credit_wallets`, `credit_entries`, `payments` | What each person has, and how they got it | None |
 
 Users and sessions live in Supabase's `auth` schema.
 
@@ -41,6 +43,7 @@ Users and sessions live in Supabase's `auth` schema.
 - **Ownership twice.** RLS compares `user_id` with the token, and composite foreign keys `(id, user_id)` stop a row from pointing at another person's parent row.
 - **Append-only audit.** Update and delete are revoked on `action_logs` and `action_approvals` even for the server. Rows go only when the account is deleted.
 - **Quotas are atomic.** `consume_usage` locks the counters, so parallel requests cannot exceed a limit.
+- **Credits are a ledger.** Only database functions move credits. Each move writes a row with the balance after it, and a check stops a balance below zero. The server's own key cannot write these tables directly.
 - **Reminders keep an anchor.** Repeats are computed from the first time in the user's zone, so "the 31st" and clock changes behave.
 - **Account deletion** cascades to all personal rows. `usage_records` stay without an owner so the day's budget stays right.
 

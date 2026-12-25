@@ -36,6 +36,11 @@ export const formatUsd = (n: number, locale: Locale) => {
   const amount = new Intl.NumberFormat(locale === 'fr' ? 'fr' : 'en', { style: 'currency', currency: 'USD', maximumFractionDigits: n > 0 && n < 1 ? 4 : 2 }).format(n);
   return locale === 'ar' ? `\u2066${amount}\u2069` : amount;
 };
+/** An amount in any currency, written the English way inside Arabic text. */
+export const formatPrice = (n: number, currency: string, locale: Locale) => {
+  const amount = new Intl.NumberFormat(locale === 'fr' ? 'fr' : 'en', { style: 'currency', currency, currencyDisplay: 'code', minimumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n);
+  return locale === 'ar' ? `\u2066${amount}\u2069` : amount;
+};
 export function formatBytes(bytes: number, locale: Locale) {
   const mb = bytes >= 1024 * 1024;
   const number = new Intl.NumberFormat(tag(locale), { maximumFractionDigits: mb ? 1 : 0 }).format(Math.max(1, bytes / (mb ? 1024 * 1024 : 1024)));

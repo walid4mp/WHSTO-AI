@@ -133,13 +133,13 @@ function LimitRow({ limit, edit }: {
   const label = (key: 'admin.daily' | 'admin.monthly', used?: number) => (used === undefined ? t(key) : `${t(key)} (${used})`);
   return (
     <View style={{ gap: 8 }}>
-      <Row><Txt w={600}>{name}</Txt>{limit.own ? <Txt v="caption" c="gold">{t('admin.own_limit')}</Txt> : null}</Row>
+      <Row><Txt w={600}>{name}</Txt>{limit.source === 'own' ? <Txt v="caption" c="gold">{t('admin.own_limit')}</Txt> : null}</Row>
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <View style={{ flex: 1, minWidth: 0 }}><Input style={{ width: '100%' }} label={label('admin.daily', limit.used_today)} accessibilityLabel={`${name}, ${t('admin.daily')}`} inputMode="numeric" editable={!!edit} value={daily} onChangeText={setDaily} /></View>
         <View style={{ flex: 1, minWidth: 0 }}><Input style={{ width: '100%' }} label={label('admin.monthly', limit.used_month)} accessibilityLabel={`${name}, ${t('admin.monthly')}`} inputMode="numeric" editable={!!edit} value={monthly} onChangeText={setMonthly} /></View>
       </View>
       {edit && changed ? <Btn variant="primary" title={t('common.save')} disabled={values.daily === null || values.monthly === null} onPress={() => edit(values)} /> : null}
-      {edit && limit.own && !changed ? <Btn variant="plain" title={t('admin.reset_limit')} onPress={() => edit({ daily: null, monthly: null })} /> : null}
+      {edit && limit.source === 'own' && !changed ? <Btn variant="plain" title={t('admin.reset_limit')} onPress={() => edit({ daily: null, monthly: null })} /> : null}
     </View>
   );
 }

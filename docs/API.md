@@ -11,6 +11,7 @@ Errors look like `{ "error": { "code": "usage_limit", "details": {} } }`. Codes 
 | 404, 409, 410 | `not_found`, `github_not_found`, `github_not_connected`, `duplicate`, `action_changed`, `action_already_decided`, `action_expired`, `last_owner`, `media_not_ready` |
 | 413, 415, 422 | `file_size`, `image_size`, `file_type`; `page_unreadable`, `file_unreadable` |
 | 429 | `usage_limit` (daily or monthly), `rate_limited` (too fast), `media_busy` (three already running) |
+| 403, 404, 409, 413 | `plan_needed`, `storage_full`, `offer_unknown`, `offer_used`, `offer_ended`, `offer_not_for_you`, `offer_at_checkout`, `payments_closed`, `payments_untested` |
 | 502, 503 | `github_failed`, `github_limit`, `github_unavailable`, `ai_failed`, `ai_refused`, `ai_unavailable`, `budget` |
 
 ## Endpoints
@@ -53,7 +54,14 @@ Errors look like `{ "error": { "code": "usage_limit", "details": {} } }`. Codes 
 | `POST /media/audio/upload` | Add a sound file, 25 MB and 30 minutes, multipart `file` |
 | `GET /media/:id/link?purpose=download\|share` | A link that saves, or one that works for 7 days |
 | `DELETE /media/:id` | Delete both copies |
-| `GET /usage` | Limits, use and reset times |
+| `GET /usage` | Limits, use, reset times and totals |
+| `GET /billing` | Plan, plans, credits, storage, offers, and whether paying is open |
+| `GET, PATCH /billing/credits` | Credit history; whether credits are used past a limit |
+| `POST /billing/redeem` | Take an offer by `code` or `offer_id` |
+| `POST /billing/subscriptions/:id/end` | End one's own plan |
+| `POST /billing/quote`, `POST /billing/checkout` | The price of a plan or pack; an order and the provider's page |
+| `GET /billing/payments`, `POST /billing/payments/:id/check` | Payments; ask the provider again about one |
+| `POST /payments/:provider` | The provider's signed message. No session |
 
 `POST /chat` also takes `mode`: `balanced`, `fast`, `smart`, `research`, `creative` or `coding`. The model gets reading tools only when there is something to read: `read_page` for addresses the user wrote or a search found, `ask_table` for attached CSV and Excel files, and `github_*` for repositories whose address the user wrote.
 
@@ -70,6 +78,9 @@ Each needs a role (`NEEDS` in `packages/core/src/admin.ts`). The database checks
 | `GET /admin/models`, `PATCH /admin/models/:id` | Model hub. Approval and paid models need super_admin | admin |
 | `POST /admin/models/:id/test`, `POST /admin/providers/:id/models` | Ask a model one word; fetch the provider's list | admin |
 | `GET /admin/audit` | Audit trail | admin |
+| `POST /admin/users/:id/plan`, `…/credits`, `…/end` | Give a plan or credits, take credits, end a plan. Not to oneself, except the owner | admin |
+| `GET /admin/billing`, `POST /admin/plans/:id`, `/admin/packs`, `/admin/credit-prices`, `/admin/offers`, `PATCH /admin/offers/:id` | Plans, packs, prices and offers | super_admin |
+| `GET /admin/payments`, `POST /admin/payments/:id/refund` | Payments; record a refund | super_admin |
 | `POST /admin/users/:id/role`, `PATCH /admin/providers/:id`, `POST /admin/settings` | Roles, providers, budget | super_admin |
 
 A multipart upload may send a text field `name` before the file. It replaces the file name, for clients that cannot send one in the header.

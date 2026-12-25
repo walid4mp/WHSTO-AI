@@ -19,6 +19,8 @@
 | Abuse of admin power | Roles live in a table no client can read. The API checks the role, then the database function checks it again and writes the audit entry in the same transaction. The trail cannot be edited |
 | Losing the watermark | Drawn into the pixels, and every frame of a video, on the server for every plan and role; there is no switch. Originals sit in a bucket nothing links to. A determined person can still crop or repaint any picture |
 | Surprise charges | Models wait for approval. A paid model needs a price. A request that starts on a free model never moves to a paid one |
+| Fake or repeated payments | Signature, then the provider is asked server-side, then amount, currency and mode are compared with the order. Each payment gives once. Payments cannot open before a live test succeeded |
+| Giving oneself plans or credits | Only through functions that check the role again and write the audit entry. Administrators cannot give to themselves; the owner can |
 | Crafted videos | FFmpeg reads only local files, with a time limit, and only videos made here are accepted |
 | Runaway cost | Atomic quotas, per-user rate limits, a shared daily budget |
 | Password guessing, email flooding | Supabase Auth limits and code expiry |

@@ -6,6 +6,7 @@ import { useUploadFile, type useImageForm } from '@whsto/core/react';
 import { useDrop } from '@/components/composer';
 import { Button, Field, Segmented, useToast } from '@/components/ui';
 import { prepareFile } from '@/lib/browser';
+import { CostNote } from '@/components/cost';
 import { usePreferences } from '@/lib/preferences';
 
 export function ImageForm({ image }: { image: ReturnType<typeof useImageForm> }) {
@@ -46,6 +47,7 @@ export function ImageForm({ image }: { image: ReturnType<typeof useImageForm> })
       {uses.style ? <Field label={t('create.style')}><select className="input" value={form.style} onChange={(e) => set({ style: e.target.value as typeof form.style })}>{IMAGE_STYLES.map((x) => <option key={x} value={x}>{t(`style.${x}`)}</option>)}</select></Field> : null}
       {uses.ratio ? <Segmented label={t('create.ratio')} value={form.ratio} onChange={(ratio) => set({ ratio })} options={RATIOS.map((x) => ({ value: x, label: `\u2066${x}\u2069` }))} /> : null}
       {tool === 'enlarge' ? <p className="muted">{t('create.enlarge_hint')}</p> : null}
+      <CostNote cost={image.cost} />
       <Button type="submit" variant="primary" icon={Sparkles} disabled={!image.ready || upload.isPending} busy={image.busy}>{t('create.start')}</Button>
     </form>
   );

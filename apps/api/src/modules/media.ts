@@ -11,7 +11,7 @@ import { AppError } from '../errors.ts';
 import { clean, forListening, joinSounds, toMp3, toSrt, trim } from '../media/audio.ts';
 import { check, CUTOUT, cropTo, enlarge, prepare, SIZES, styled, VARIATION } from '../media/images.ts';
 import { safeName } from '../files/detect.ts';
-import { createJobs, MEDIA_COLUMNS, type Result, type Row } from '../media/jobs.ts';
+import { createJobs, MEDIA_COLUMNS, ONE, type Result, type Row } from '../media/jobs.ts';
 import { character, fillFrame, FRAMES, hasFfmpeg, montage, type Clip } from '../media/video.ts';
 import { page } from '../paging.ts';
 
@@ -97,7 +97,7 @@ export async function mediaRoutes(app: FastifyInstance) {
     if (input) await check(input);
     const row = { kind: 'image' as const, tool, prompt, options: { style, ratio }, parent_id: source?.from === 'media' ? source.id : null };
 
-    const media = await begin(user, row, !local, async ({ ctx }) => {
+    const media = await begin(user, row, local ? null : ONE, async ({ ctx }) => {
       if (local) return { original: await enlarge(input!), ai: false };
       const picture = input ? await prepare(input, 1024) : null;
       const wanted = tool === 'variation' ? [VARIATION, prompt].filter(Boolean).join('\n') : transparent ? CUTOUT : prompt;
@@ -130,7 +130,7 @@ export async function mediaRoutes(app: FastifyInstance) {
     const row = { kind: 'audio' as const, tool, prompt, options, parent_id: sources.length === 1 ? sources[0]! : null };
 
     // Cutting and cleaning cost nothing, so only the tools that call a model count.
-    const media = await begin(user, row, tool === 'narrate' || tool === 'subtitles', async ({ ctx, dir, heavy }) => {
+    const media = await begin(user, row, tool === 'narrate' || tool === 'subtitles' ? ONE : null, async ({ ctx, dir, heavy }) => {
       const done = (file: Result['file'] & object, more: Partial<Result> = {}): Result => ({ original: file.data, ai: false, file, ...more });
       if (tool === 'narrate') {
         const { data, route } = await ai.speak(prompt, voice, { ...ctx, task: 'narrate' });
@@ -139,7 +139,7 @@ export async function mediaRoutes(app: FastifyInstance) {
       if (tool === 'subtitles') {
         const speech = await heavy(async () => forListening(await opened[0]!.read(), dir, ctx.signal));
         if (!speech) throw new AppError(400, 'no_sound');
-        const { lines, route } = await ai.subtitles({ data: speech, name: 'speech.mp3', mime: 'audio/mpeg' }, { ...ctx, task: 'subtitles' });
+        const { lines, route } = await ai.subtitles({ data: speech, name: 'speech.mp3', mime: 'audio/mpeg', seconds: opened[0]!.seconds }, { ...ctx, task: 'subtitles' });
         if (!lines.length) throw new AppError(400, 'no_speech');
         return done({ data: Buffer.from(toSrt(lines)), mime: 'application/x-subrip', ext: 'srt', seconds: lines.at(-1)!.end },
           { ai: true, provider: route.provider, model: route.model, options: { ...options, text: lines.map((l) => l.text.trim()).join('\n') } });
@@ -164,7 +164,7 @@ export async function mediaRoutes(app: FastifyInstance) {
     if (!type || !/^(audio|video)\//.test(type.mime)) throw new AppError(415, 'file_type');
     const label = file.fields['name'];
     const name = safeName(label && 'value' in label ? String(label.value) : file.filename);
-    const media = await begin(request.user, { kind: 'audio', tool: 'added', prompt: name, options: {}, parent_id: null }, false, async ({ ctx, dir, heavy }) => {
+    const media = await begin(request.user, { kind: 'audio', tool: 'added', prompt: name, options: {}, parent_id: null }, null, async ({ ctx, dir, heavy }) => {
       const sound = await heavy(() => toMp3(data, dir, ctx.signal)).catch((error: unknown) => {
         if (ctx.signal.aborted) throw error;
         throw new AppError(415, 'file_type');
@@ -198,7 +198,7 @@ export async function mediaRoutes(app: FastifyInstance) {
     const options = { ratio, seconds, title, call, move, clips, sound };
     const row = { kind: 'video' as const, tool, prompt, options, parent_id: clips.length === 1 && clips[0]!.from === 'media' ? clips[0]!.id : null };
 
-    const media = await begin(user, row, true, async ({ ctx, dir, heavy }) => {
+    const media = await begin(user, row, films ? { kind: 'video', amount: seconds } : ONE, async ({ ctx, dir, heavy }) => {
       const size = FRAMES[ratio];
       if (films) {
         const picture = sources[0] ? await sharp(await fillFrame(await sources[0].read(), size)).png().toBuffer() : null;

@@ -230,7 +230,7 @@ function Floating({ place, path, keep }: { place: Place; path: string; keep: (pl
   const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }, { translateY: y.get() }] }));
   if (typing) return null;
   return (
-    <View ref={layer} onLayout={(e) => setRoom(e.nativeEvent.layout.height)} collapsable={false} pointerEvents="box-none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, direction: 'ltr' }}>
+    <View ref={layer} onLayout={(e) => setRoom(e.nativeEvent.layout.height)} collapsable={false} pointerEvents="box-none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, overflow: 'hidden', direction: 'ltr' }}>
       <Animated.View
         testID="assistant" style={[{ position: 'absolute', left: 0, top: 0, width: size, height: size, opacity: aside ? 0.55 : 1 }, style]}
         onStartShouldSetResponderCapture={start}

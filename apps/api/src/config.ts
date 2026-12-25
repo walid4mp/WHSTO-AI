@@ -29,6 +29,12 @@ const schema = z.object({
   CLOUDFLARE_ACCOUNT_ID: optional,
   /** Client ID of a GitHub App with device flow. Lets people connect their own account to read private repositories. */
   GITHUB_APP_CLIENT_ID: optional,
+  /** Where the website is, with its path. People come back there after paying. */
+  WEB_URL: optional,
+  /** Where this API is reached from outside. Lets the payment provider report to it. */
+  API_URL: optional,
+  /** Chargily Pay. A key that starts with test_ only lets administrators try a payment. */
+  CHARGILY_SECRET_KEY: optional,
   /** Built-in simulator for development and tests. Refused in production. */
   AI_MOCK: flag,
 

@@ -1,12 +1,12 @@
 import type { PRIORITIES, RECURRENCES, TASK_STATUSES, ActionType, LOCALES } from './schemas.ts';
-import type { Role } from './admin.ts';
+import type { Role, USAGE_KINDS } from './admin.ts';
 import type { CharacterSettings } from './character.ts';
 
 export type Locale = (typeof LOCALES)[number];
 export type Priority = (typeof PRIORITIES)[number];
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 export type Recurrence = (typeof RECURRENCES)[number];
-export type UsageKind = 'message' | 'image' | 'file' | 'voice' | 'search' | 'create';
+export type UsageKind = (typeof USAGE_KINDS)[number];
 
 export interface Capabilities {
   text: boolean;
@@ -18,6 +18,8 @@ export interface Capabilities {
   image: boolean;
   image_edit: boolean;
   image_cutout: boolean;
+  /** Enlarging needs no model. Missing on older servers, which always allow it. */
+  enlarge?: boolean;
   /** Cleaning, cutting and joining sound, which need no model. */
   audio_tools: boolean;
   /** Transcripts with times. */
@@ -155,7 +157,11 @@ export interface UsageRow {
   day: { used: number; limit: number };
   month: { used: number; limit: number };
 }
-export interface Usage { rows: UsageRow[]; day_resets_at: string; month_resets_at: string }
+export interface Usage {
+  rows: UsageRow[]; day_resets_at: string; month_resets_at: string;
+  /** What models did for this person this month, each in its own unit. */
+  totals: { tokens: number; images: number; video_seconds: number; audio_seconds: number; speech_chars: number; searches: number };
+}
 export interface Page<T> { items: T[]; next: string | null }
 
 export type StreamEvent =

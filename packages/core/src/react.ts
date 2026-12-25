@@ -10,6 +10,7 @@ import type {
 import { ApiError } from './api.ts';
 import { MAX_CLIPS, type AudioRequest, type AudioTool, type CharacterMove, type ImageRequest, type ImageStyle, type ImageTool, type Media, type Ratio, type VideoRatio, type VideoRequest, type VideoTool, type Voice } from './media.ts';
 import { uuid } from './format.ts';
+import { estimate, type AdminBilling, type AdminPayment, type Billing, type CreditEntry, type OfferInput, type Payment, type Plan, type Purchase, type Quote, type Redeemed } from './billing.ts';
 import { characterOrder, readCharacter, type CharacterSettings, type FamilyId, type FamilyLine } from './character.ts';
 import { reactionInAnswer, reactionsIn, type ReactionId } from './reactions.ts';
 import type {
@@ -81,6 +82,10 @@ export const useAddSound = () => useSend((api, file: Upload) => api.post<Media>(
 export const useDeleteMedia = () => useSend((api, id: string) => api.del(`/v1/media/${id}`), ['media']);
 export const mediaLink = (api: Api, id: string, purpose: 'download' | 'share') => api.get<{ url: string; mime: string }>(`/v1/media/${id}/link?purpose=${purpose}`);
 
+/** What starting something takes from the allowance. Null is nothing. */
+export interface Cost { kind: UsageKind; amount: number }
+const ONE: Cost = { kind: 'create', amount: 1 };
+
 export interface ImageSource { from: 'media' | 'file'; id: string; url: string | null }
 /** The image form, the same on the web and the phone. */
 export function useImageForm() {
@@ -89,7 +94,7 @@ export function useImageForm() {
   const [form, setForm] = useState({ tool: null as ImageTool | null, prompt: '', style: 'none' as ImageStyle, ratio: '1:1' as Ratio, source: null as ImageSource | null });
   const tools: ImageTool[] = [
     ...(can?.image ? ['generate'] as const : []), ...(can?.image_edit ? ['edit', 'variation'] as const : []),
-    ...(can?.image_cutout ? ['background'] as const : []), 'enlarge',
+    ...(can?.image_cutout ? ['background'] as const : []), ...(can?.enlarge === false ? [] : ['enlarge'] as const),
   ];
   const tool = form.tool && tools.includes(form.tool) ? form.tool : tools[0]!;
   const uses = { source: tool !== 'generate', prompt: tool !== 'background' && tool !== 'enlarge', style: tool !== 'background' && tool !== 'enlarge', ratio: tool === 'generate' };
@@ -99,7 +104,8 @@ export function useImageForm() {
     tool, prompt: uses.prompt ? form.prompt.trim() : '', style: uses.style ? form.style : 'none', ratio: form.ratio,
     source: uses.source && form.source ? { from: form.source.from, id: form.source.id } : null,
   });
-  return { can, tools, tool, uses, form, set: (change: Partial<typeof form>) => setForm((f) => ({ ...f, ...change })), ready, busy: create.isPending, start };
+  const cost = tool === 'enlarge' ? null : ONE;
+  return { can, tools, tool, uses, form, cost, set: (change: Partial<typeof form>) => setForm((f) => ({ ...f, ...change })), ready, busy: create.isPending, start };
 }
 
 export interface VideoClip { from: 'media' | 'file'; id: string; url: string | null; text: string }
@@ -128,7 +134,7 @@ export function useVideoForm() {
     clips: clips.map(({ from, id, text }) => ({ from, id, text: uses.captions ? text.trim() : '' })), move: uses.move ? form.move : null, sound: uses.title ? form.sound : null,
   });
   return {
-    can, tools, tool, uses, lengths, form: { ...form, seconds, clips }, set, ready, busy: create.isPending, start,
+    can, tools, tool, uses, lengths, cost: tool === 'film' || tool === 'animate' ? { kind: 'video', amount: seconds } satisfies Cost : ONE, form: { ...form, seconds, clips }, set, ready, busy: create.isPending, start,
     add: (clip: Omit<VideoClip, 'text'>) => setClips((all) => (uses.limit === 1 ? [{ ...clip, text: '' }] : [...all, { ...clip, text: '' }])),
     describe: (at: number, text: string) => setClips((all) => all.map((c, i) => (i === at ? { ...c, text } : c))),
     remove: (at: number) => setClips((all) => all.filter((_, i) => i !== at)),
@@ -153,13 +159,62 @@ export function useAudioForm() {
   const [start, end] = [Number(form.start.replace(',', '.')), Number(form.end.replace(',', '.'))];
   const ready = tools.length > 0 && !create.isPending && (uses.words ? form.prompt.trim().length > 0 : sources.length >= (uses.many ? 2 : 1)) && (!uses.times || end - start >= 0.5);
   const send = () => create.mutateAsync({ tool, prompt: uses.words ? form.prompt.trim() : '', voice: form.voice, sources, ...(uses.times ? { start, end } : {}) });
-  return { can, tools, tool, uses, choices, form: { ...form, sources }, set: (change: Partial<typeof form>) => setForm((f) => ({ ...f, ...change })), ready, busy: create.isPending, start: send };
+  return { can, tools, tool, uses, choices, cost: tool === 'narrate' || tool === 'subtitles' ? ONE : null, form: { ...form, sources }, set: (change: Partial<typeof form>) => setForm((f) => ({ ...f, ...change })), ready, busy: create.isPending, start: send };
+}
+
+// ───────── Plans, credits and payments ─────────
+export const useBilling = read<Billing>('billing', '/v1/billing');
+export const useCreditHistory = () => usePaged<CreditEntry>(['billing-credits'], '/v1/billing/credits');
+export const usePayments = () => usePaged<Payment>(['billing-payments'], '/v1/billing/payments');
+/** Each answers with the new state of everything, or carries it. */
+function useBillingSend<V, T>(call: (api: Api, vars: V) => Promise<T>, next: (result: T) => Billing) {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: V) => call(api, vars),
+    onSuccess: (result) => {
+      client.setQueryData(['billing'], next(result));
+      for (const k of ['usage', 'billing-credits', 'billing-payments']) void client.invalidateQueries({ queryKey: [k] });
+    },
+  });
+}
+export const useCreditSwitch = () => useBillingSend((api, auto_use: boolean) => api.patch<Billing>('/v1/billing/credits', { auto_use }), (b) => b);
+export const useRedeem = () => useBillingSend((api, v: { code: string } | { offer_id: string }) => api.post<Redeemed & { billing: Billing }>('/v1/billing/redeem', v), (r) => r.billing);
+export const useEndPlan = () => useBillingSend((api, id: string) => api.post<Billing>(`/v1/billing/subscriptions/${id}/end`), (b) => b);
+export const useCheckout = () => useSend((api, v: Purchase) => api.post<{ id: string; url: string }>('/v1/billing/checkout', v), ['billing-payments']);
+/** The price of something now. A wrong code is an error of its own, so the last good price stays. */
+export function useQuote(purchase: Purchase) {
+  const api = useApi();
+  return useQuery({ queryKey: ['quote', purchase], queryFn: () => api.post<Quote>('/v1/billing/quote', purchase), staleTime: 0, retry: false, placeholderData: keepPreviousData });
+}
+/** Follows a payment after its payer comes back, until the provider has decided. */
+export function usePaymentCheck(id: string | null) {
+  const api = useApi();
+  const client = useQueryClient();
+  const query = useQuery({
+    queryKey: ['payment-check', id], enabled: !!id, queryFn: () => api.post<Payment>(`/v1/billing/payments/${id}/check`),
+    // The API allows thirty questions in five minutes.
+    refetchInterval: (q) => (q.state.data?.status === 'pending' && q.state.dataUpdateCount < 25 ? 4000 : false),
+  });
+  const status = query.data?.status;
+  useEffect(() => {
+    if (status && status !== 'pending') for (const k of ['billing', 'usage', 'billing-credits', 'billing-payments']) void client.invalidateQueries({ queryKey: [k] });
+  }, [status, client]);
+  return query;
+}
+/** What something will use, or undefined until that is known. */
+export function useEstimate({ kind, amount }: Cost) {
+  const usage = useUsage().data;
+  const billing = useBilling().data;
+  return usage && billing ? estimate(usage, billing, kind, amount) : undefined;
 }
 
 // ───────── Administration ─────────
 export const useAdminOverview = read<AdminOverview>('admin-overview', '/v1/admin/overview', { refetchInterval: 60_000 });
 export const useAdminModels = read<AdminModels>('admin-models', '/v1/admin/models');
 export const useAdminSettings = read<AdminSettings>('admin-settings', '/v1/admin/settings');
+export const useAdminBilling = read<AdminBilling>('admin-billing', '/v1/admin/billing');
+export const useAdminPayments = () => usePaged<AdminPayment>(['admin-payments'], '/v1/admin/payments');
 export const useAudit = () => usePaged<AuditEntry>(['admin-audit'], '/v1/admin/audit');
 export const useAdminUsers = (search: string, role: Role | null) => {
   const query = new URLSearchParams({ ...(search ? { q: search } : {}), ...(role ? { role } : {}) }).toString();
@@ -182,15 +237,32 @@ function useAdminSend<V, T>(call: (api: Api, vars: V) => Promise<T>, key: (vars:
   });
 }
 type UserChange = { id: string } & ({ action: 'role'; role: Role } | { action: 'suspension'; suspended: boolean; reason: string }
+  | { action: 'plan'; plan_id: string; days: number | null; note: string }
+  | { action: 'credits'; amount: number; note: string }
+  | { action: 'end'; subscription_id: string }
   | { action: 'limits'; kind: UsageKind; daily: number | null; monthly: number | null });
 export const useChangeUser = () => useAdminSend(
   (api, { id, action, ...body }: UserChange) => api.post<AdminUserDetail>(`/v1/admin/users/${id}/${action}`, body), (v) => ['admin-user', v.id], ['admin-users', 'admin-overview']);
+export type PlanInput = Omit<Plan, 'id'> & { enabled: boolean };
+type BillingChange = { plan: { id: string } & PlanInput } | { pack: { id: string | null; credits: number; price: number; enabled: boolean } }
+  | { price: { kind: UsageKind; credits: number } } | { offer: OfferInput } | { offerSwitch: { id: string; enabled: boolean } };
+export const useChangeBilling = () => useAdminSend((api, v: BillingChange) => {
+  if ('plan' in v) {
+    const { id, ...plan } = v.plan;
+    return api.post<AdminBilling>(`/v1/admin/plans/${id}`, plan);
+  }
+  if ('pack' in v) return api.post<AdminBilling>('/v1/admin/packs', v.pack);
+  if ('price' in v) return api.post<AdminBilling>('/v1/admin/credit-prices', v.price);
+  if ('offer' in v) return api.post<AdminBilling>('/v1/admin/offers', v.offer);
+  return api.patch<AdminBilling>(`/v1/admin/offers/${v.offerSwitch.id}`, { enabled: v.offerSwitch.enabled });
+}, () => ['admin-billing'], ['billing', 'usage', 'admin-settings']);
+export const useRefund = () => useSend((api, id: string) => api.post(`/v1/admin/payments/${id}/refund`), ['admin-payments', 'admin-billing', 'admin-audit']);
 export const useChangeModel = () => useAdminSend((api, { id, ...body }: { id: number } & ModelUpdate) => api.patch<AdminModels>(`/v1/admin/models/${id}`, body), () => ['admin-models']);
 export const useChangeProvider = () => useAdminSend((api, v: { id: string; enabled: boolean }) => api.patch<AdminModels>(`/v1/admin/providers/${v.id}`, { enabled: v.enabled }), () => ['admin-models']);
 export const useDiscoverModels = () => useAdminSend((api, id: string) => api.post<AdminModels & { added: number }>(`/v1/admin/providers/${id}/models`), () => ['admin-models']);
 export const useTestModel = () => useSend((api, id: number) => api.post<ModelTest>(`/v1/admin/models/${id}/test`), ['admin-models', 'admin-overview']);
-export const useChangeSetting = () => useAdminSend((api, v: { key: 'daily_budget_usd'; value: number } | { key: 'paid_models'; value: boolean }) =>
-  api.post<AdminSettings>('/v1/admin/settings', v), () => ['admin-settings'], ['admin-overview']);
+export const useChangeSetting = () => useAdminSend((api, v: { key: 'daily_budget_usd'; value: number } | { key: 'paid_models' | 'payments_enabled'; value: boolean }) =>
+  api.post<AdminSettings>('/v1/admin/settings', v), () => ['admin-settings'], ['admin-overview', 'admin-billing', 'billing']);
 export const useChangeLimit = () => useAdminSend((api, v: { kind: UsageKind; daily: number; monthly: number }) => api.post<AdminSettings>('/v1/admin/limits', v), () => ['admin-settings'], ['usage']);
 
 // ───────── Writes ─────────

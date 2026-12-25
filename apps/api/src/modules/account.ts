@@ -38,6 +38,7 @@ export async function accountRoutes(app: FastifyInstance) {
   app.patch('/me', async ({ user, body }) => {
     const changes = profileUpdateSchema.parse(body);
     if (!Object.keys(changes).length) throw new AppError(400, 'validation');
+    if (changes.character && (await app.services.settings.get()).wardrobe_off.includes(changes.character.outfit)) throw new AppError(409, 'outfit_off');
     return present(user, ok(await user.db.from('profiles').update(changes).eq('id', user.id).select(COLUMNS).single()));
   });
 
