@@ -73,6 +73,7 @@ npm run test:e2e           # الويب ثم شاشات الهاتف؛ يحتا�
 | الملف | المحتوى |
 |---|---|
 | [DEPLOYMENT](docs/DEPLOYMENT.md) | ربط Supabase، نشر الويب والخادم، بناء APK وiOS |
+| [REPORT](docs/REPORT.md) | تقرير التنفيذ: ما يعمل وما لم يُختبر |
 | [PRD](docs/PRD.md) | المنتج ونطاقه |
 | [SYSTEM_ARCHITECTURE](docs/SYSTEM_ARCHITECTURE.md) | البنية وتدفق الطلبات |
 | [DATABASE](docs/DATABASE.md) | الجداول والصلاحيات |
