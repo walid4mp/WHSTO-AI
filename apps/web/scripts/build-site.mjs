@@ -35,7 +35,7 @@ for (const file of readdirSync(out, { recursive: true, encoding: 'utf8' }).filte
     .map(([, code]) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`));
   const csp = [
     "default-src 'self'", `script-src 'self' ${[...hashes].join(' ')}`, "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' blob: data: ${supabase}`, "media-src 'self' blob:", "font-src 'self'", `connect-src 'self' ${supabase} ${api}`,
+    `img-src 'self' blob: data: ${supabase}`, `media-src 'self' blob: ${supabase}`, "font-src 'self'", `connect-src 'self' ${supabase} ${api}`,
     "object-src 'none'", "base-uri 'none'", "form-action 'self'",
   ].join('; ');
   const next = html.replace(/<head[^>]*>/, (head) => `${head}<meta http-equiv="Content-Security-Policy" content="${csp}"/><meta name="referrer" content="strict-origin-when-cross-origin"/>`);

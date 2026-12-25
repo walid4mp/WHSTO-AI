@@ -42,8 +42,9 @@ Errors look like `{ "error": { "code": "usage_limit", "details": {} } }`. Codes 
 | `POST /voice/speak` | Audio for up to 4,000 characters |
 | `GET /notifications`, `POST /notifications/read` | In-app notices |
 | `POST, DELETE /push-tokens` | Register or forget a phone |
-| `GET /media?kind=image`, `GET /media/:id` | Creations with their state and a private link to the marked file |
+| `GET /media?kind=image\|video`, `GET /media/:id` | Creations with their state and a private link to the marked file |
 | `POST /media/images` | `generate`, `edit`, `variation`, `background`, `enlarge`. Answers 202; ask again until `status` is not `running` |
+| `POST /media/videos` | `montage` and `advert` (up to 10 clips), `character` (one of the 25 movements), and with a video model `animate` and `film`. 720p MP4 in 9:16, 16:9 or 1:1. Answers 202 |
 | `GET /media/:id/link?purpose=download\|share` | A link that saves, or one that works for 7 days |
 | `DELETE /media/:id` | Delete both copies |
 | `GET /usage` | Limits, use and reset times |

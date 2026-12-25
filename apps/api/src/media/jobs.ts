@@ -1,0 +1,110 @@
+import { createHash } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { FastifyInstance } from 'fastify';
+import type { Media, VideoRatio } from '@whsto/core';
+import type { CallContext } from '../ai/router.ts';
+import { consume, release, type User } from '../context.ts';
+import { ok } from '../db.ts';
+import { AppError } from '../errors.ts';
+import { createQueue } from './queue.ts';
+import { exportVideo } from './video.ts';
+import { exportImage } from './watermark.ts';
+
+export const MEDIA_COLUMNS = 'id, kind, tool, prompt, options, parent_id, provider, model, status, error_code, mime, size_bytes, width, height, seconds, sha256, created_at';
+const WAITING = 3;
+/** Nothing takes longer, so a row still running after this lost its server. */
+const STALE_MS = { image: 10 * 60_000, video: 40 * 60_000, audio: 20 * 60_000 };
+type Kind = Media['kind'];
+export type Row = Omit<Media, 'url' | 'poster'>;
+
+export interface Result {
+  original: Buffer;
+  /** A model made it, which is written into the file. */
+  ai: boolean;
+  provider?: string;
+  model?: string;
+  /** Replaces the saved options, for example with words the AI wrote. */
+  options?: Record<string, unknown>;
+  /** For videos: the shape asked for. */
+  ratio?: VideoRatio;
+}
+export interface Desk {
+  ctx: CallContext;
+  /** An empty folder that is deleted afterwards. */
+  dir: string;
+  /** Runs heavy work, one piece at a time on the whole server. */
+  heavy: <T>(work: () => Promise<T>) => Promise<T>;
+}
+
+/** Records work, answers at once, and finishes in the background: closing the page loses nothing. */
+export function createJobs(app: FastifyInstance) {
+  const { admin } = app.services;
+  // Films mostly wait for another service, so they do not hold up pictures.
+  const queues = { image: createQueue(2), video: createQueue(4), audio: createQueue(2) };
+  const heavy = createQueue(1);
+  const stopping = new AbortController();
+  app.addHook('onClose', async () => stopping.abort());
+
+  async function giveUpOnStale(userId: string) {
+    for (const [kind, age] of Object.entries(STALE_MS)) {
+      const rows = ok(await admin.from('media').update({ status: 'failed', error_code: 'interrupted' }).eq('user_id', userId).eq('kind', kind).eq('status', 'running')
+        .lt('created_at', new Date(Date.now() - age).toISOString()).select('charged'));
+      const charged = rows.filter((r) => r.charged).length;
+      if (charged) await release(app, userId, 'create', charged);
+    }
+  }
+
+  async function begin(user: User, row: { kind: Kind; tool: string; prompt: string; options: Record<string, unknown>; parent_id: string | null }, charge: boolean, work: (desk: Desk) => Promise<Result>): Promise<Media> {
+    await giveUpOnStale(user.id);
+    const { count } = await admin.from('media').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('status', 'running').throwOnError();
+    if ((count ?? 0) >= WAITING) throw new AppError(429, 'media_busy');
+    if (charge) await consume(app, user.id, 'create');
+    let created: Row;
+    try {
+      created = ok(await admin.from('media').insert({ ...row, user_id: user.id, charged: charge }).select(MEDIA_COLUMNS).single()) as unknown as Row;
+    } catch (error) {
+      if (charge) await release(app, user.id, 'create');
+      throw error;
+    }
+    void queues[row.kind](() => finish(user.id, created, charge, work)).catch((error: unknown) => app.log.error({ err: error, media: created.id }, 'could not finish media'));
+    return { ...created, url: null, poster: null };
+  }
+
+  async function finish(userId: string, { id, kind }: Row, charge: boolean, work: (desk: Desk) => Promise<Result>) {
+    const saved: [string, string][] = [];
+    const store = async (bucket: string, path: string, data: Buffer, contentType: string) => {
+      saved.push([bucket, path]);
+      const { error } = await admin.storage.from(bucket).upload(path, data, { contentType, cacheControl: '3600' });
+      if (error) throw error;
+      return path;
+    };
+    const undo = async () => { for (const [bucket, path] of saved) await admin.storage.from(bucket).remove([path]); };
+    const dir = await mkdtemp(join(tmpdir(), 'whsto-'));
+    try {
+      const signal = AbortSignal.any([stopping.signal, AbortSignal.timeout(STALE_MS[kind] / 2)]);
+      const made = await work({ ctx: { userId, task: kind, signal }, dir, heavy });
+      const copy = kind === 'video' ? { ...await heavy(() => exportVideo(made.original, made, dir, signal)) } : { ...await exportImage(made.original, made), seconds: null, poster: null };
+      const change = {
+        original_path: await store('originals', `${userId}/${id}`, made.original, 'application/octet-stream'),
+        path: await store('media', `${userId}/${id}.${copy.ext}`, copy.data, copy.mime),
+        poster_path: copy.poster ? await store('media', `${userId}/${id}.poster.jpg`, copy.poster, 'image/jpeg') : null,
+        status: 'ready', provider: made.provider ?? null, model: made.model ?? null, mime: copy.mime, size_bytes: copy.data.length, width: copy.width, height: copy.height,
+        seconds: copy.seconds, sha256: createHash('sha256').update(copy.data).digest('hex'), ...(made.options ? { options: made.options } : {}),
+      };
+      const kept = ok(await admin.from('media').update(change).eq('id', id).eq('status', 'running').select('id'));
+      // Deleted by its owner in the meantime.
+      if (!kept.length) await undo();
+    } catch (error) {
+      await undo();
+      const code = error instanceof AppError ? error.code : stopping.signal.aborted ? 'interrupted' : 'server_error';
+      if (!(error instanceof AppError)) app.log.error({ err: error, media: id }, 'media failed');
+      const failed = ok(await admin.from('media').update({ status: 'failed', error_code: code }).eq('id', id).eq('status', 'running').select('id'));
+      if (charge && failed.length) await release(app, userId, 'create');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+  return { begin, giveUpOnStale };
+}

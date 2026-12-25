@@ -8,7 +8,7 @@ import type {
   AdminModels, AdminOverview, AdminSettings, AdminUser, AdminUserDetail, AuditEntry, Mode, ModelTest, ModelUpdate, Role,
 } from './admin.ts';
 import { ApiError } from './api.ts';
-import type { ImageRequest, ImageStyle, ImageTool, Media, Ratio } from './media.ts';
+import { MAX_CLIPS, type CharacterMove, type ImageRequest, type ImageStyle, type ImageTool, type Media, type Ratio, type VideoRatio, type VideoRequest, type VideoTool } from './media.ts';
 import { uuid } from './format.ts';
 import { reactionIn, reactionInAnswer, type ReactionId } from './reactions.ts';
 import type {
@@ -74,6 +74,7 @@ export function useActionLogs(id: string, enabled: boolean) {
 /** Looks again every few seconds while something is still being made. */
 export const useMedia = (kind: Media['kind']) => usePaged<Media>(['media', kind], `/v1/media?kind=${kind}`, (items) => items.some((m) => m.status === 'running') && 2500);
 export const useCreateImage = () => useSend((api, body: ImageRequest) => api.post<Media>('/v1/media/images', body), ['media', 'usage']);
+export const useCreateVideo = () => useSend((api, body: VideoRequest) => api.post<Media>('/v1/media/videos', body), ['media', 'usage']);
 export const useDeleteMedia = () => useSend((api, id: string) => api.del(`/v1/media/${id}`), ['media']);
 export const mediaLink = (api: Api, id: string, purpose: 'download' | 'share') => api.get<{ url: string; mime: string }>(`/v1/media/${id}/link?purpose=${purpose}`);
 
@@ -96,6 +97,40 @@ export function useImageForm() {
     source: uses.source && form.source ? { from: form.source.from, id: form.source.id } : null,
   });
   return { can, tools, tool, uses, form, set: (change: Partial<typeof form>) => setForm((f) => ({ ...f, ...change })), ready, busy: create.isPending, start };
+}
+
+export interface VideoClip { from: 'media' | 'file'; id: string; url: string | null; text: string }
+/** The video form, the same on the web and the phone. */
+export function useVideoForm() {
+  const { data: can } = useCapabilities();
+  const create = useCreateVideo();
+  const [form, setForm] = useState({
+    tool: null as VideoTool | null, prompt: '', title: '', call: '', ratio: '9:16' as VideoRatio, seconds: 4, clips: [] as VideoClip[], move: 'greet' as CharacterMove,
+  });
+  const tools: VideoTool[] = [
+    ...(can?.video_tools ? ['montage', 'advert', 'character'] as const : []), ...(can?.video_animate ? ['animate'] as const : []), ...(can?.video ? ['film'] as const : []),
+  ];
+  const tool = form.tool && tools.includes(form.tool) ? form.tool : tools[0] ?? 'montage';
+  const many = tool === 'montage' || tool === 'advert';
+  const uses = { clips: many || tool === 'animate', captions: many, title: many, call: tool === 'advert', prompt: tool !== 'montage', move: tool === 'character', limit: many ? MAX_CLIPS : 1 };
+  const lengths = many ? [2, 3, 4, 6] : [4, 6, 8, 10];
+  const seconds = lengths.includes(form.seconds) ? form.seconds : lengths[1]!;
+  const clips = uses.clips ? form.clips.slice(0, uses.limit) : [];
+  const prompt = form.prompt.trim();
+  const ready = tools.length > 0 && !create.isPending && (!uses.clips || clips.length > 0) && ((tool !== 'advert' && tool !== 'film') || prompt.length > 0);
+  const set = (change: Partial<typeof form>) => setForm((f) => ({ ...f, ...change }));
+  const setClips = (change: (clips: VideoClip[]) => VideoClip[]) => setForm((f) => ({ ...f, clips: change(f.clips).slice(0, MAX_CLIPS) }));
+  const start = () => create.mutateAsync({
+    tool, prompt: uses.prompt ? prompt : '', ratio: form.ratio, seconds, title: uses.title ? form.title.trim() : '', call: uses.call ? form.call.trim() : '',
+    clips: clips.map(({ from, id, text }) => ({ from, id, text: uses.captions ? text.trim() : '' })), move: uses.move ? form.move : null,
+  });
+  return {
+    can, tools, tool, uses, lengths, form: { ...form, seconds, clips }, set, ready, busy: create.isPending, start,
+    add: (clip: Omit<VideoClip, 'text'>) => setClips((all) => (uses.limit === 1 ? [{ ...clip, text: '' }] : [...all, { ...clip, text: '' }])),
+    describe: (at: number, text: string) => setClips((all) => all.map((c, i) => (i === at ? { ...c, text } : c))),
+    remove: (at: number) => setClips((all) => all.filter((_, i) => i !== at)),
+    earlier: (at: number) => setClips((all) => all.map((c, i) => (i === at - 1 ? all[at]! : i === at ? all[at - 1]! : c))),
+  };
 }
 
 // ───────── Administration ─────────

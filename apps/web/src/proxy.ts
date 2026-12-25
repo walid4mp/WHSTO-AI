@@ -13,7 +13,7 @@ export function proxy(request: NextRequest) {
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ''}`,
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' blob: data: ${supabase}`,
-    `media-src 'self' blob:`,
+    `media-src 'self' blob: ${supabase}`,
     "font-src 'self'",
     `connect-src 'self' ${supabase} ${api}${dev ? ' ws:' : ''}`,
     "object-src 'none'",

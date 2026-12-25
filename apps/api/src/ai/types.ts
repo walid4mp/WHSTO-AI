@@ -34,6 +34,14 @@ export interface ImageCall {
   transparent: boolean;
 }
 
+export interface VideoCall {
+  prompt: string;
+  /** The first frame, when a picture is brought to life. */
+  image: Buffer | null;
+  ratio: '9:16' | '16:9';
+  seconds: number;
+}
+
 export interface ListedModel {
   model: string;
   display_name?: string | undefined;
@@ -67,6 +75,8 @@ export interface ProviderAdapter {
   /** Text models the provider offers now, from its own list. */
   listModels?(signal: AbortSignal): Promise<ListedModel[]>;
   image?(model: string, call: ImageCall, usage: TokenUsage, signal: AbortSignal): Promise<Buffer>;
+  /** Waits until the film is ready, which takes minutes. */
+  video?(model: string, call: VideoCall, usage: TokenUsage, signal: AbortSignal): Promise<Buffer>;
   search?(model: string, query: string, usage: TokenUsage, signal: AbortSignal): Promise<SearchResult>;
 }
 

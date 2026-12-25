@@ -108,7 +108,7 @@ const tests = {
     const tab = (name) => main.getByText(name, { exact: true }).first().click();
     await tab('People');
     await main.getByLabel('Search by email').fill(other);
-    await main.getByRole('button', { name: /Omar Said/ }).click();
+    await main.getByRole('button', { name: other }).click();
     const dialog = page.getByRole('dialog').first();
     await dialog.getByLabel('Role').selectOption({ label: 'Moderator' });
     await page.getByText('Omar Said becomes: Moderator.').waitFor();
@@ -183,6 +183,43 @@ const tests = {
     await dialog.getByRole('button', { name: 'Delete' }).click();
     await page.getByRole('dialog').last().getByRole('button', { name: 'Delete' }).click();
     await main.getByText('This one did not work').waitFor({ state: 'detached' });
+  },
+
+  async 'videos: a slideshow, an advert the AI writes, a character scene, played in the page'({ page }) {
+    await signedIn(page);
+    await page.goto(`${WEB}/create`);
+    const main = page.getByRole('main');
+    await main.getByLabel('Describe the picture').fill('A calm sea');
+    await main.getByRole('button', { name: 'Create', exact: true }).click();
+    await main.getByRole('button', { name: 'A calm sea' }).locator('img').waitFor({ timeout: 20_000 });
+    await main.getByRole('button', { name: 'A calm sea' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Use in a video' }).click();
+    const sea = Buffer.from(await (await fetch(await main.locator('.clips img').getAttribute('src'))).arrayBuffer());
+    await main.getByTestId('clips-input').setInputFiles([1, 2].map((n) => ({ name: `${n}.jpg`, mimeType: 'image/jpeg', buffer: sea })));
+    await main.getByLabel('Words on picture 3').fill('Last');
+    await main.getByRole('button', { name: 'Move picture 3 earlier' }).click();
+    assert.equal(await main.getByLabel('Words on picture 2').inputValue(), 'Last');
+    await main.getByRole('button', { name: 'Remove picture 3' }).click();
+    await main.getByLabel('Title (optional)').fill('My trip');
+    await main.getByLabel('Seconds per picture').selectOption('2');
+    await main.getByRole('button', { name: 'Create', exact: true }).click();
+    await main.getByRole('button', { name: 'Slideshow' }).locator('img').waitFor({ timeout: 45_000 });
+    await main.getByRole('button', { name: 'Slideshow' }).click();
+    const dialog = page.getByRole('dialog').first();
+    await dialog.getByText('4 seconds').waitFor();
+    // It really plays under the page's security policy.
+    await dialog.locator('video').evaluate((v) => { v.muted = true; return v.play(); });
+    await page.waitForFunction(() => document.querySelector('dialog video').currentTime > 0.2);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await main.getByText('Advert', { exact: true }).click();
+    await main.getByLabel('What is the advert for?').fill('A small bakery');
+    await main.getByRole('button', { name: 'Create', exact: true }).click();
+    await main.getByText('Character scene').click();
+    await main.getByLabel('What the character does').selectOption('dance');
+    await main.getByLabel('Words under it').fill('Happy birthday');
+    await main.getByRole('button', { name: 'Create', exact: true }).click();
+    await main.getByRole('button', { name: 'A small bakery' }).locator('img').waitFor({ timeout: 45_000 });
+    await main.getByRole('button', { name: 'Happy birthday' }).locator('img').waitFor({ timeout: 45_000 });
   },
 
   async 'answer mode: chosen once, sent with each message, kept'({ page }) {
@@ -431,7 +468,7 @@ const tests = {
     await page.getByLabel('Add note').fill('I teach physics');
     await page.getByRole('button', { name: 'Save' }).click();
     await page.getByRole('listitem').getByText('I teach physics').waitFor();
-    await page.getByRole('switch').uncheck({ force: true });
+    await page.getByRole('switch').click({ force: true });
     await page.getByText('Memory is off.').waitFor();
     await page.getByRole('button', { name: 'Delete all notes' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();

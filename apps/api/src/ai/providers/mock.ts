@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import sharp from 'sharp';
+import { ffmpegBytes } from '../../media/video.ts';
 import { AiError, type ProviderAdapter } from '../types.ts';
 
 /**
@@ -21,6 +22,10 @@ export function createMock(): ProviderAdapter {
       usage.input += Math.ceil((request.system.length + text.length) / 4);
       if (asked.includes('simulate-fail')) throw new Error('Simulated provider failure');
 
+      if (request.jsonSchema && 'headline' in (request.jsonSchema.properties as object)) {
+        yield { type: 'text', text: JSON.stringify({ headline: 'Simulated headline', captions: ['First simulated line', 'Second simulated line'], call: 'Simulated call' }) };
+        return;
+      }
       if (request.jsonSchema) {
         yield { type: 'text', text: JSON.stringify({ items: [{ kind: 'task', title: 'Simulated task', notes: '', when: null, priority: 'medium' }] }) };
         return;
@@ -67,6 +72,13 @@ export function createMock(): ProviderAdapter {
       if (images[0]) return sharp(images[0]).tint('#8f7bff').toBuffer();
       const background = transparent ? '' : `<rect width="100%" height="100%" fill="hsl(${prompt.length * 37 % 360} 60% 55%)"/>`;
       return sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${background}<circle cx="50%" cy="45%" r="22%" fill="#ffd166"/></svg>`)).png().toBuffer();
+    },
+
+    async video(_model, { prompt, image, ratio, seconds }, _usage, signal) {
+      if (prompt.includes('simulate-fail')) throw new Error('Simulated provider failure');
+      if (prompt.includes('simulate-refusal')) throw new AiError('ai_refused');
+      const size = ratio === '9:16' ? '720x1280' : '1280x720';
+      return ffmpegBytes(['-f', 'lavfi', '-i', `${image ? 'color=c=0x8f7bff:' : 'testsrc='}s=${size}:r=24:d=${seconds}`, '-f', 'lavfi', '-i', `sine=d=${seconds}`, '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac'], signal);
     },
 
     async transcribe() {

@@ -8,7 +8,7 @@ import { strictRateLimit, type User } from '../context.ts';
 import { ok, type Db } from '../db.ts';
 import { AppError, notFound } from '../errors.ts';
 import { detectFile } from '../files/detect.ts';
-import { MEDIA_COLUMNS } from './media.ts';
+import { MEDIA_COLUMNS } from '../media/jobs.ts';
 
 const COLUMNS = 'id, display_name, avatar_path, locale, theme, timezone, memory_enabled, notifications_enabled';
 const EXPORTED = ['profiles', 'conversations', 'messages', 'attachments', 'memories', 'tasks', 'reminders',

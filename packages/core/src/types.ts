@@ -17,6 +17,11 @@ export interface Capabilities {
   image: boolean;
   image_edit: boolean;
   image_cutout: boolean;
+  /** Montage, adverts and character scenes, which need no model. */
+  video_tools: boolean;
+  /** Films from words, and pictures brought to life. */
+  video: boolean;
+  video_animate: boolean;
   /** True when answers come from the built-in test provider instead of a real model. */
   mock: boolean;
 }

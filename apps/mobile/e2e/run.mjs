@@ -75,6 +75,30 @@ const tests = {
     await button(page, 'Make it stormy').waitFor({ state: 'detached' });
   },
 
+  async 'videos: a slideshow from a creation, and a character scene'(page) {
+    await login(page);
+    await page.goto(`${WEB}/create`);
+    await field(page, 'Describe the picture').fill('A calm sea');
+    await button(page, 'Create').click();
+    await button(page, 'A calm sea').click();
+    await button(page, 'Use in a video').click({ timeout: 20_000 });
+    await field(page, 'Words on picture 1 (optional)').fill('Hello');
+    await page.getByRole('radio', { name: '2', exact: true }).click();
+    await fits(page, 'videos');
+    await shot(page, 'videos');
+    await button(page, 'Create').click();
+    await button(page, 'Slideshow').click();
+    await text(page, '2 seconds').waitFor({ timeout: 45_000 });
+    await page.locator('video').waitFor({ state: 'attached' });
+    await shot(page, 'video');
+    await button(page, 'Delete').click();
+    await button(page, 'Delete').click();
+    await page.getByRole('radio', { name: 'Character scene' }).click();
+    await page.getByRole('radio', { name: '💃 Dance' }).click();
+    await fits(page, 'scene');
+    await shot(page, 'scene');
+  },
+
   async 'administration and answer mode'(page) {
     const email = await login(page);
     await button(page, 'How to answer: Balanced').click();

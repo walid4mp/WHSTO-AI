@@ -1,3 +1,7 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import sharp, { type Sharp } from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -11,11 +15,11 @@ beforeAll(async () => { ({ app, url } = await startApi()); user = await createUs
 afterAll(() => app.close());
 
 const make = (who: TestUser, body: object) => who.json('POST', '/v1/media/images', body);
-async function finished(who: TestUser, id: string): Promise<Media> {
-  for (let i = 0; i < 100; i++) {
+async function finished(who: TestUser, id: string, tries = 100): Promise<Media> {
+  for (let i = 0; i < tries; i++) {
     const { body } = await who.json('GET', `/v1/media/${id}`);
     if (body.status !== 'running') return body;
-    await new Promise((r) => setTimeout(r, 60));
+    await new Promise((r) => setTimeout(r, tries > 100 ? 150 : 60));
   }
   throw new Error('still running');
 }
@@ -106,6 +110,51 @@ describe('image studio (simulated model)', () => {
     await busy.json('GET', '/v1/media?kind=image');
     expect((await busy.json('GET', `/v1/media/${started[1]}`)).body).toMatchObject({ status: 'failed', error_code: 'interrupted' });
   }, 30_000);
+
+  it('makes videos: montage, advert, character, film and a living picture, each marked in its frames', async () => {
+    const maker = await createUser(url);
+    const video = (body: object) => maker.json('POST', '/v1/media/videos', body);
+    const picture = (await finished(maker, (await make(maker, { tool: 'generate', prompt: 'sea', ratio: '9:16' })).body.id)).id;
+    const photo = await maker.upload('p.png', new Uint8Array(await sharp({ create: { width: 640, height: 360, channels: 3, background: '#38a' } }).png().toBuffer()));
+    const scene = await finished(maker, (await video({ tool: 'character', move: 'dance', prompt: 'عيد سعيد', seconds: 2, ratio: '1:1' })).body.id, 400);
+    expect(scene).toMatchObject({ status: 'ready', kind: 'video', mime: 'video/mp4', width: 720, height: 720, provider: null });
+    expect(Number(scene.seconds)).toBeCloseTo(2, 0);
+    expect((await sharp(Buffer.from(await (await fetch(scene.poster!)).arrayBuffer())).metadata()).width).toBe(720);
+
+    const [joined, advert, film] = await Promise.all([
+      video({ tool: 'montage', title: 'Trip', seconds: 2, ratio: '16:9', clips: [{ from: 'media', id: picture, text: 'one' }, { from: 'file', id: photo.body.id }, { from: 'media', id: scene.id }] }),
+      video({ tool: 'advert', prompt: 'A small bakery', seconds: 2, clips: [{ from: 'media', id: picture, text: 'Mine stays' }, { from: 'media', id: picture }] }),
+      video({ tool: 'film', prompt: 'A boat', seconds: 2, ratio: '1:1' }),
+    ]);
+    const trip = await finished(maker, joined.body.id, 400);
+    expect(trip).toMatchObject({ status: 'ready', width: 1280, height: 720 });
+    expect(Number(trip.seconds)).toBeCloseTo(2 + 2 + 2 - 0.8, 0);
+    const ad = await finished(maker, advert.body.id, 400);
+    expect(ad).toMatchObject({ status: 'ready', width: 720, height: 1280, options: { title: 'Simulated headline', call: 'Simulated call', clips: [{ text: 'Mine stays' }, { text: 'Second simulated line' }] } });
+    expect(await finished(maker, film.body.id, 400)).toMatchObject({ status: 'ready', width: 720, height: 720, provider: 'mock' });
+    expect(await finished(maker, (await video({ tool: 'animate', seconds: 2, clips: [{ from: 'media', id: picture }] })).body.id, 400)).toMatchObject({ status: 'ready', parent_id: picture });
+    const before = await used(maker);
+    expect(await finished(maker, (await video({ tool: 'film', prompt: 'simulate-refusal' })).body.id, 400)).toMatchObject({ status: 'failed', error_code: 'ai_refused' });
+    expect(await used(maker)).toBe(before);
+
+    // The scene's lower corner is plain in the private original and carries the mark in the copy.
+    const { data: row } = await admin.from('media').select('original_path, path').eq('id', scene.id).single();
+    const frame = async (bucket: string, path: string) => {
+      const dir = await mkdtemp(join(tmpdir(), 'frame-'));
+      await writeFile(join(dir, 'v.mp4'), Buffer.from(await (await admin.storage.from(bucket).download(path)).data!.arrayBuffer()));
+      execFileSync('ffmpeg', ['-loglevel', 'error', '-ss', '1.5', '-i', join(dir, 'v.mp4'), '-frames:v', '1', join(dir, 'f.png')]);
+      return Math.max(...(await sharp(await sharp(join(dir, 'f.png')).extract({ left: 530, top: 665, width: 170, height: 35 }).png().toBuffer()).stats()).channels.map((c) => c.stdev));
+    };
+    expect(await frame('originals', row!.original_path)).toBeLessThan(6);
+    expect(await frame('media', row!.path)).toBeGreaterThan(20);
+
+    expect((await user.json('POST', '/v1/media/videos', { tool: 'montage', clips: [{ from: 'media', id: picture }] })).status).toBe(404);
+    for (const body of [{ tool: 'montage' }, { tool: 'character', move: 'fly-away' }, { tool: 'character' }, { tool: 'film' }, { tool: 'film', prompt: 'x', clips: [{ from: 'media', id: picture }] }, { tool: 'film', prompt: 'x', watermark: false }]) {
+      expect((await video(body)).status).toBe(400);
+    }
+    expect((await maker.json('DELETE', `/v1/media/${scene.id}`)).status).toBe(204);
+    expect((await admin.storage.from('media').list(maker.id)).data!.some((f) => f.name.startsWith(scene.id))).toBe(false);
+  }, 90_000);
 
   it('lists, saves under a name, deletes, and is part of export and account deletion', async () => {
     const list = await user.json('GET', '/v1/media?kind=image');

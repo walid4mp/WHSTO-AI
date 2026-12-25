@@ -4,11 +4,12 @@ import { ok, type Db } from '../db.ts';
 import { AppError } from '../errors.ts';
 import { createAnthropic } from './providers/anthropic.ts';
 import { createCloudflare } from './providers/cloudflare.ts';
+import { createGeminiVideo } from './providers/gemini-video.ts';
 import { createMock } from './providers/mock.ts';
 import { createOpenAi } from './providers/openai.ts';
 import { createTavily } from './providers/tavily.ts';
 import {
-  AiError, type Capability, type ImageCall, type ProviderAdapter, type Route, type SearchResult, type TextEvent, type TextRequest, type TokenUsage,
+  AiError, type Capability, type ImageCall, type ProviderAdapter, type Route, type SearchResult, type TextEvent, type TextRequest, type TokenUsage, type VideoCall,
 } from './types.ts';
 
 const CATALOG_TTL = 60_000;
@@ -27,9 +28,10 @@ export function createAdapters(config: Config): Map<string, ProviderAdapter> {
     // Free plans are often full or slow. The next model answers sooner than a retry or a long wait would.
     const free = { retries: 0, patience: 12_000 };
     if (config.GEMINI_API_KEY) {
-      adapters.push(createOpenAi(config.GEMINI_API_KEY, {
-        id: 'gemini', baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/', ...free, effort: true,
-      }));
+      adapters.push({
+        ...createOpenAi(config.GEMINI_API_KEY, { id: 'gemini', baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/', ...free, effort: true }),
+        video: createGeminiVideo(config.GEMINI_API_KEY),
+      });
     }
     if (config.GROQ_API_KEY) {
       adapters.push(createOpenAi(config.GROQ_API_KEY, {
@@ -48,14 +50,14 @@ export function createAdapters(config: Config): Map<string, ProviderAdapter> {
 }
 
 const METHODS: Partial<Record<Capability, keyof ProviderAdapter>> = {
-  text: 'streamText', stt: 'transcribe', tts: 'speak', embeddings: 'embed', search: 'search', image: 'image',
+  text: 'streamText', stt: 'transcribe', tts: 'speak', embeddings: 'embed', search: 'search', image: 'image', video: 'video',
 };
 const mockRoute = (capability: Capability, tier: Route['tier']): Route => ({
   provider: 'mock', model: 'simulator', capability, tier, vision: true, priority: 0,
   inputUsd: 0, outputUsd: 0, cachedUsd: 0, unitUsd: 0, billing: 'free', strengths: [],
 });
 export const mockCatalog: Route[] = [
-  mockRoute('text', 'smart'), mockRoute('text', 'fast'), mockRoute('stt', 'smart'), mockRoute('search', 'smart'), mockRoute('image', 'smart'),
+  mockRoute('text', 'smart'), mockRoute('text', 'fast'), mockRoute('stt', 'smart'), mockRoute('search', 'smart'), mockRoute('image', 'smart'), mockRoute('video', 'smart'),
 ];
 
 export interface CallContext { userId: string; task: string; signal: AbortSignal }
@@ -278,6 +280,9 @@ export class AiRouter {
     return this.once('image', ctx, async (a, r, u) => ({
       data: await a.image!(r.model, a.englishOnly ? { ...call, prompt: await english() } : call, u, ctx.signal), route: r,
     }), { vision: call.images.length > 0, transparent: call.transparent });
+  }
+  video(call: VideoCall, ctx: CallContext): Promise<{ data: Buffer; route: Route }> {
+    return this.once('video', ctx, async (a, r, u) => ({ data: await a.video!(r.model, call, u, ctx.signal), route: r }), { vision: call.image !== null });
   }
   speak(text: string, ctx: CallContext) {
     return this.once('tts', ctx, (a, r) => a.speak!(r.model, text, ctx.signal));

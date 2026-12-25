@@ -1,116 +1,65 @@
-import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import type { FastifyInstance } from 'fastify';
+import sharp from 'sharp';
 import { z } from 'zod';
-import { imageRequestSchema, type Media } from '@whsto/core';
+import { imageRequestSchema, MAX_CAPTION, videoRequestSchema, type Media } from '@whsto/core';
 import type { CallContext } from '../ai/router.ts';
-import { aiRateLimit, consume, release, type User } from '../context.ts';
+import { aiRateLimit, type User } from '../context.ts';
 import { ok, type Db } from '../db.ts';
 import { AppError } from '../errors.ts';
 import { check, CUTOUT, cropTo, enlarge, prepare, SIZES, styled, VARIATION } from '../media/images.ts';
-import { createQueue } from '../media/queue.ts';
-import { exportImage } from '../media/watermark.ts';
+import { createJobs, MEDIA_COLUMNS, type Row } from '../media/jobs.ts';
+import { character, fillFrame, FRAMES, hasFfmpeg, montage, type Clip } from '../media/video.ts';
 import { page } from '../paging.ts';
 
-export const MEDIA_COLUMNS = 'id, kind, tool, prompt, options, parent_id, provider, model, status, error_code, mime, size_bytes, width, height, seconds, sha256, created_at';
 const params = z.object({ id: z.uuid() });
-const WAITING = 3;
-/** Nothing takes this long, so the server stopped while it ran. */
-const STALE_MS = 10 * 60_000;
+/** For a picture brought to life without instructions. */
+const ANIMATE = 'Bring this picture to life with gentle, natural movement. Keep everything in it the same.';
 const LINK_SECONDS = 3600;
+type Stored = Row & { path: string | null; poster_path: string | null };
 
-type Result = { original: Buffer; ai: boolean; provider?: string; model?: string };
+const AD_WORDS = {
+  type: 'object', additionalProperties: false, required: ['headline', 'captions', 'call'],
+  properties: { headline: { type: 'string' }, captions: { type: 'array', items: { type: 'string' } }, call: { type: 'string' } },
+};
+const adWordsSchema = z.object({ headline: z.string(), captions: z.array(z.string()), call: z.string() });
 
 export async function mediaRoutes(app: FastifyInstance) {
   const { admin, ai } = app.services;
-  const queue = createQueue(2);
-  const stopping = new AbortController();
-  app.addHook('onClose', async () => stopping.abort());
+  const { begin, giveUpOnStale } = createJobs(app);
 
   // Links are reused while they last, so a list that refreshes does not download every picture again.
   const links = new Map<string, { url: string; until: number }>();
-  async function sign(rows: (Omit<Media, 'url'> & { path?: string | null })[]): Promise<Media[]> {
+  async function sign(rows: Stored[]): Promise<Media[]> {
     const now = Date.now();
-    const wanted = rows.flatMap((r) => (r.path && (links.get(r.path)?.until ?? 0) < now ? [r.path] : []));
+    const wanted = rows.flatMap((r) => [r.path, r.poster_path]).filter((p): p is string => !!p && (links.get(p)?.until ?? 0) < now);
     if (wanted.length) {
       if (links.size > 5000) links.clear();
       const { data, error } = await admin.storage.from('media').createSignedUrls(wanted, LINK_SECONDS);
       if (error) throw error;
       for (const d of data) if (d.path && d.signedUrl) links.set(d.path, { url: d.signedUrl, until: now + LINK_SECONDS * 500 });
     }
-    return rows.map(({ path, ...row }) => ({ ...row, url: path ? links.get(path)?.url ?? null : null }));
+    const link = (path: string | null) => (path ? links.get(path)?.url ?? null : null);
+    return rows.map(({ path, poster_path, ...row }) => ({ ...row, url: link(path), poster: link(poster_path) }));
   }
-  /** `path` is not readable by users, so this uses the service key; every query names the owner. */
-  const mine = (user: User) => admin.from('media').select(`${MEDIA_COLUMNS}, path`).eq('user_id', user.id);
-  const one = async (user: User, id: string) => ok(await mine(user).eq('id', id).single()) as unknown as Omit<Media, 'url'> & { path: string | null };
-
-  async function giveUpOnStale(userId: string) {
-    const rows = ok(await admin.from('media').update({ status: 'failed', error_code: 'interrupted' }).eq('user_id', userId).eq('status', 'running')
-      .lt('created_at', new Date(Date.now() - STALE_MS).toISOString()).select('charged'));
-    const charged = rows.filter((r) => r.charged).length;
-    if (charged) await release(app, userId, 'create', charged);
-  }
-
-  async function readSource(db: Db, user: User, source: { from: 'media' | 'file'; id: string }): Promise<Buffer> {
-    let bucket = 'attachments';
-    let path: string;
-    if (source.from === 'media') {
-      // From the unmarked original, so marks do not pile up. The result gets its own.
-      const row = ok(await admin.from('media').select('original_path').eq('id', source.id).eq('user_id', user.id).eq('kind', 'image').eq('status', 'ready').single());
-      bucket = 'originals';
-      path = row.original_path as string;
-    } else {
-      path = ok(await db.from('attachments').select('storage_path').eq('id', source.id).eq('kind', 'image').single()).storage_path as string;
-    }
+  /** Paths are not readable by users, so this uses the service key; every query names the owner. */
+  const mine = (user: User) => admin.from('media').select(`${MEDIA_COLUMNS}, path, poster_path`).eq('user_id', user.id);
+  const one = async (user: User, id: string) => ok(await mine(user).eq('id', id).single()) as unknown as Stored;
+  const download = async (bucket: string, path: string) => {
     const { data, error } = await admin.storage.from(bucket).download(path);
     if (error) throw error;
     return Buffer.from(await data.arrayBuffer());
-  }
+  };
 
-  /** Records the work, answers at once, and finishes in the background: closing the page loses nothing. */
-  async function begin(user: User, row: Record<string, unknown>, charge: boolean, work: (ctx: CallContext) => Promise<Result>): Promise<Media> {
-    await giveUpOnStale(user.id);
-    const { count } = await admin.from('media').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('status', 'running').throwOnError();
-    if ((count ?? 0) >= WAITING) throw new AppError(429, 'media_busy');
-    if (charge) await consume(app, user.id, 'create');
-    let created: Omit<Media, 'url'>;
-    try {
-      created = ok(await admin.from('media').insert({ ...row, user_id: user.id, charged: charge }).select(MEDIA_COLUMNS).single()) as unknown as Omit<Media, 'url'>;
-    } catch (error) {
-      if (charge) await release(app, user.id, 'create');
-      throw error;
+  /** Checks now that the person may use this, and reads it when the work gets to it. */
+  async function open(db: Db, user: User, source: { from: 'media' | 'file'; id: string }, kinds: Media['kind'][] = ['image']) {
+    if (source.from === 'media') {
+      // From the unmarked original, so marks do not pile up. The result gets its own.
+      const row = ok(await admin.from('media').select('kind, seconds, original_path').eq('id', source.id).eq('user_id', user.id).in('kind', kinds).eq('status', 'ready').single());
+      return { kind: row.kind as Media['kind'], seconds: Number(row.seconds ?? 0), read: () => download('originals', row.original_path as string) };
     }
-    void queue(() => finish(user.id, created.id, charge, work)).catch((error: unknown) => app.log.error({ err: error, media: created.id }, 'could not finish media'));
-    return { ...created, url: null };
-  }
-
-  async function finish(userId: string, id: string, charge: boolean, work: (ctx: CallContext) => Promise<Result>) {
-    const saved: [string, string][] = [];
-    try {
-      const signal = AbortSignal.any([stopping.signal, AbortSignal.timeout(STALE_MS / 2)]);
-      const { original, ai: byModel, provider, model } = await work({ userId, task: 'image', signal });
-      const copy = await exportImage(original, { ai: byModel });
-      const store = async (bucket: string, path: string, data: Buffer, contentType: string) => {
-        saved.push([bucket, path]);
-        const { error } = await admin.storage.from(bucket).upload(path, data, { contentType, cacheControl: '3600' });
-        if (error) throw error;
-        return path;
-      };
-      const change = {
-        original_path: await store('originals', `${userId}/${id}`, original, 'application/octet-stream'),
-        path: await store('media', `${userId}/${id}.${copy.ext}`, copy.data, copy.mime),
-        status: 'ready', provider: provider ?? null, model: model ?? null, mime: copy.mime, size_bytes: copy.data.length, width: copy.width, height: copy.height,
-        sha256: createHash('sha256').update(copy.data).digest('hex'),
-      };
-      const kept = ok(await admin.from('media').update(change).eq('id', id).eq('status', 'running').select('id'));
-      // Deleted by its owner in the meantime.
-      if (!kept.length) for (const [bucket, path] of saved) await admin.storage.from(bucket).remove([path]);
-    } catch (error) {
-      for (const [bucket, path] of saved) await admin.storage.from(bucket).remove([path]);
-      const code = error instanceof AppError ? error.code : stopping.signal.aborted ? 'interrupted' : 'server_error';
-      if (!(error instanceof AppError)) app.log.error({ err: error, media: id }, 'media failed');
-      const failed = ok(await admin.from('media').update({ status: 'failed', error_code: code }).eq('id', id).eq('status', 'running').select('id'));
-      if (charge && failed.length) await release(app, userId, 'create');
-    }
+    const { storage_path } = ok(await db.from('attachments').select('storage_path').eq('id', source.id).eq('kind', 'image').single());
+    return { kind: 'image' as const, seconds: 0, read: () => download('attachments', storage_path as string) };
   }
 
   async function toEnglish(prompt: string, ctx: CallContext): Promise<string> {
@@ -130,7 +79,7 @@ export async function mediaRoutes(app: FastifyInstance) {
   app.get('/media', async ({ user, query }) => {
     const { before, kind } = z.object({ before: z.iso.datetime({ offset: true }).optional(), kind: z.enum(['image', 'video', 'audio']) }).parse(query);
     await giveUpOnStale(user.id);
-    const found = await page<Omit<Media, 'url'>>(mine(user).eq('kind', kind), 'created_at', 24, before);
+    const found = await page<Stored>(mine(user).eq('kind', kind), 'created_at', 24, before);
     return { ...found, items: await sign(found.items) };
   });
   app.get('/media/:id', async (request) => (await sign([await one(request.user, params.parse(request.params).id)]))[0]);
@@ -141,11 +90,11 @@ export async function mediaRoutes(app: FastifyInstance) {
     const local = tool === 'enlarge';
     const transparent = tool === 'background';
     if (!local && !await ai.can('image', { vision: source !== null, transparent })) throw new AppError(503, 'ai_unavailable');
-    const input = source ? await readSource(user.db, user, source) : null;
+    const input = source ? await (await open(user.db, user, source)).read() : null;
     if (input) await check(input);
-    const row = { kind: 'image', tool, prompt, options: { style, ratio }, parent_id: source?.from === 'media' ? source.id : null };
+    const row = { kind: 'image' as const, tool, prompt, options: { style, ratio }, parent_id: source?.from === 'media' ? source.id : null };
 
-    const media = await begin(user, row, !local, async (ctx) => {
+    const media = await begin(user, row, !local, async ({ ctx }) => {
       if (local) return { original: await enlarge(input!), ai: false };
       const picture = input ? await prepare(input, 1024) : null;
       const wanted = tool === 'variation' ? [VARIATION, prompt].filter(Boolean).join('\n') : transparent ? CUTOUT : prompt;
@@ -157,6 +106,53 @@ export async function mediaRoutes(app: FastifyInstance) {
         async () => styled(await toEnglish(wanted, ctx), style), ctx,
       );
       return { original: await cropTo(data, shape), ai: true, provider: route.provider, model: route.model };
+    });
+    return reply.status(202).send(media);
+  });
+
+  /** Words for an advert, from what the person says about it and nothing else. */
+  async function writeAdvert(about: string, pictures: number, ctx: CallContext) {
+    const raw = await ai.text({
+      system: `Write the words for a short video advert with ${pictures} picture${pictures > 1 ? 's' : ''}. Use the language of the description. "headline": at most 6 words. "captions": exactly ${pictures}, one per picture in order, at most 9 words each. "call": what to do next, at most 4 words. Say only what the description says: never add prices, discounts, numbers, awards, guarantees, dates or contact details that are not in it. No emoji, no hashtags.`,
+      messages: [{ role: 'user', parts: [{ type: 'text', text: about }] }], maxTokens: 1500, effort: 'low', jsonSchema: AD_WORDS,
+    }, { ...ctx, task: 'write_advert' }, { strength: 'creative' });
+    const parsed = adWordsSchema.safeParse(readJson(raw));
+    if (!parsed.success) throw new AppError(502, 'ai_failed');
+    const { headline, captions, call } = parsed.data;
+    return { title: headline.trim().slice(0, MAX_CAPTION), captions: captions.map((c) => c.trim().slice(0, MAX_CAPTION)), call: call.trim().slice(0, MAX_CAPTION) };
+  }
+
+  app.post('/media/videos', aiRateLimit, async (request, reply) => {
+    const { user } = request;
+    const { tool, prompt, ratio, seconds, clips, title, call, move } = videoRequestSchema.parse(request.body);
+    const films = tool === 'film' || tool === 'animate';
+    if (!hasFfmpeg() || (films && !await ai.can('video', { vision: tool === 'animate' }))) throw new AppError(503, 'ai_unavailable');
+    if (tool === 'advert' && !title && !await ai.can('text')) throw new AppError(503, 'ai_unavailable');
+    const sources: Awaited<ReturnType<typeof open>>[] = [];
+    for (const clip of clips) sources.push(await open(user.db, user, clip, films ? ['image'] : ['image', 'video']));
+    const options = { ratio, seconds, title, call, move, clips };
+    const row = { kind: 'video' as const, tool, prompt, options, parent_id: clips.length === 1 && clips[0]!.from === 'media' ? clips[0]!.id : null };
+
+    const media = await begin(user, row, true, async ({ ctx, dir, heavy }) => {
+      const size = FRAMES[ratio];
+      if (films) {
+        const picture = sources[0] ? await sharp(await fillFrame(await sources[0].read(), size)).png().toBuffer() : null;
+        const { data, route } = await ai.video({ prompt: prompt || ANIMATE, image: picture, ratio: ratio === '16:9' ? '16:9' : '9:16', seconds }, ctx);
+        return { original: data, ai: true, provider: route.provider, model: route.model, ratio };
+      }
+      if (tool === 'character') return { original: await readFile(await heavy(() => character({ size, move: move!, text: prompt, seconds }, dir, ctx.signal))), ai: false };
+      // What the person wrote wins; the AI fills in only an advert without a title.
+      const written = tool === 'advert' && !title ? await writeAdvert(prompt, clips.length, ctx) : null;
+      const words = { title: title || written?.title || '', call: call || written?.call || '', clips: clips.map((c, i) => ({ ...c, text: c.text || written?.captions[i] || '' })) };
+      async function* read(): AsyncGenerator<Clip> {
+        for (const [i, source] of sources.entries()) {
+          const data = await source.read();
+          const { text } = words.clips[i]!;
+          yield source.kind === 'video' ? { kind: 'video', data, seconds: source.seconds, text } : { kind: 'image', data, text };
+        }
+      }
+      const path = await heavy(() => montage({ size, seconds: Math.min(seconds, 6), title: words.title, clips: read(), end: tool === 'advert' ? { title: words.title, call: words.call } : null }, dir, ctx.signal));
+      return { original: await readFile(path), ai: false, options: { ...options, ...words } };
     });
     return reply.status(202).send(media);
   });
@@ -174,8 +170,8 @@ export async function mediaRoutes(app: FastifyInstance) {
 
   app.delete('/media/:id', async (request, reply) => {
     const { id } = params.parse(request.params);
-    const removed = ok(await admin.from('media').delete().eq('id', id).eq('user_id', request.user.id).select('path, original_path').single());
-    for (const [bucket, path] of [['media', removed.path], ['originals', removed.original_path]] as const) {
+    const removed = ok(await admin.from('media').delete().eq('id', id).eq('user_id', request.user.id).select('path, original_path, poster_path').single());
+    for (const [bucket, path] of [['media', removed.path], ['media', removed.poster_path], ['originals', removed.original_path]] as const) {
       if (path) await admin.storage.from(bucket).remove([path as string]);
     }
     return reply.status(204).send();
@@ -185,4 +181,13 @@ export async function mediaRoutes(app: FastifyInstance) {
 function nearest({ width, height }: { width: number; height: number }) {
   const off = (s: { width: number; height: number }) => Math.abs(Math.log((s.width / s.height) / (width / height)));
   return Object.values(SIZES).reduce((a, b) => (off(b) < off(a) ? b : a));
+}
+
+/** Some models wrap JSON in a code block. */
+function readJson(text: string): unknown {
+  try {
+    return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+  } catch {
+    return null;
+  }
 }

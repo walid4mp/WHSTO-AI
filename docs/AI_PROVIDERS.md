@@ -9,6 +9,7 @@ Features ask the router (`apps/api/src/ai/router.ts`) for a capability. The tabl
 | Speech to text | `gpt-4o-mini-transcribe` | none |
 | Text to speech | `gpt-4o-mini-tts` | the device's own voice |
 | Finding passages in long files | `text-embedding-3-small` | keyword matching |
+| Making films | none until approved | none |
 | Making pictures | none until approved | FLUX.2 klein, FLUX.1 schnell (Cloudflare), GPT Image |
 | Web search | Tavily | Claude's web search, through `claude-haiku-5-5` |
 
@@ -30,6 +31,14 @@ Set `CLOUDFLARE_API_TOKEN` (permission *Workers AI: Read*) and `CLOUDFLARE_ACCOU
 **No image model has been called for real.** The Cloudflare adapter follows the types in Cloudflare's own package, but the names of the form fields for FLUX.2 (`width`, `height`, `input_image_0`) are from memory: its documentation could not be opened from the build machine. Test it before relying on it.
 
 Descriptions in Arabic and other scripts are translated to English first, because these models read English best.
+
+## Videos
+
+Slideshows, adverts and character scenes are made on the server with FFmpeg, which the Docker image installs. They need no model; an advert without a title asks a text model for its words. Where FFmpeg is missing, the apps hide videos.
+
+`film` (from words) and `animate` (from a picture) use `gemini-omni-1.2-flash` with the `GEMINI_API_KEY` you already have, once approved. **It is paid: Google has no free plan for video.** Google announced about $0.07 a second at 720p; copy the exact output price per million tokens from its price page, or the budget will be wrong. **It has not been called for real.** The adapter follows the types in Google's package, but not every detail of a film request is described there, `duration` above all.
+
+OpenAI's video service is left out because its own package says it closed in September 2026.
 
 ## Free plans
 
