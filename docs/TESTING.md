@@ -3,15 +3,16 @@
 | Suite | Command | Covers | Last result |
 |---|---|---|---|
 | Types, lint | `npm run typecheck`, `npm run lint` | All five packages | Clean |
-| Core unit | `npm test` | Dates, formatting, translations, contrast, stream parsing | 12 passed |
+| Core unit | `npm test` | Dates, formatting, translations, contrast, stream parsing, the 25 reactions and orders for them in three languages | 43 passed |
 | API unit | `npm test` | Routing, fallback, budget, adapters, recurrence, file safety | 29 passed |
-| Mascot unit | `npm test` | Model has every clip and face shape, pictures exist, head turning, one-offs, keeping clear of controls | 6 passed |
-| Integration | `npm run test:integration` | Real Postgres, Auth and Storage: every endpoint, RLS, approvals, quotas under load | 54 passed |
-| Web browser | `npm run test:e2e -w @whsto/web` | 17 full journeys, including Arabic on a phone and the mascot in 3D | 17 passed |
-| Phone screens | `npm run test:e2e -w @whsto/mobile` | 8 journeys, all Arabic pages and the mascot, in a phone-size browser limited to the Intl features of the phone engine | 8 passed |
+| Mascot unit | `npm test` | Model has every clip and face shape, pictures exist, head turning, one-offs, keeping clear of controls, every reaction's clip, face, sound and effect | 9 passed |
+| Reactions | `npm run test:reactions -w @whsto/mascot` | Plays all 25 on the real model in a browser and measures the face, the body, the effects, movement between frames and the return to rest | 25 passed |
+| Integration | `npm run test:integration` | Real Postgres, Auth and Storage: every endpoint, RLS, approvals, quotas under load | 55 passed |
+| Web browser | `npm run test:e2e -w @whsto/web` | 18 full journeys, including Arabic on a phone and the mascot in 3D and reacting | 18 passed |
+| Phone screens | `npm run test:e2e -w @whsto/mobile` | 9 journeys, all Arabic pages and the mascot, in a phone-size browser limited to the Intl features of the phone engine | 9 passed |
 | Phone bundles | `npm run bundle:check -w @whsto/mobile` | JavaScript for Android and iOS | Builds |
 
-Results are from 24 December 2026.
+Results are from 25 December 2026.
 
 ## Before running
 
@@ -24,6 +25,7 @@ Results are from 24 December 2026.
 
 - **Real AI providers.** All model answers are simulated or recorded. Quality, speed and exact provider behaviour are unknown until keys are added.
 - **Real phones.** The phone app was driven through its web export. Camera, microphone, silence detection, secure storage, notifications, keyboard behaviour, native right-to-left and the formula view need a device.
+- **What the reactions sound like to a person.** The tests check that each plays its own sound; nobody has listened to them.
 - **The mascot's frame rate.** The test browsers draw 3D in software. Smoothness on a real graphics chip and battery use on phones were not measured.
 - **Hosted email, push delivery and load.**
 

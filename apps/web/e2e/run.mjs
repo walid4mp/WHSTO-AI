@@ -90,6 +90,50 @@ const tests = {
     assert.equal(await page.locator('.mascot').count(), 0);
   },
 
+  async 'reactions: emoji, orders in words and answers move the character, with sound'({ page }) {
+    await page.addInitScript(() => {
+      window.played = [];
+      HTMLMediaElement.prototype.play = function () { window.played.push(this.src.split('/').at(-1)); return Promise.resolve(); };
+    });
+    await signedIn(page);
+    await page.goto(`${WEB}/chat?mascot=3d`);
+    const stage = page.locator('.reaction-stage');
+    const acting = (id) => page.locator(`.reaction-stage[data-reaction="${id}"] [data-mascot-mode="3d"] canvas`).waitFor({ timeout: 30_000 });
+    const gone = () => stage.waitFor({ state: 'hidden', timeout: 15_000 });
+    await page.getByRole('button', { name: 'React', exact: true }).click();
+    assert.equal(await page.getByRole('group', { name: 'Reactions' }).getByRole('button').count(), 25);
+    await page.getByRole('button', { name: 'Laugh', exact: true }).click();
+    await acting('laugh');
+    await page.locator('.answer').getByText('Ha ha ha! Good one! 😂').waitFor();
+    await gone();
+    await say(page, 'Dance with emojis');
+    await acting('dance');
+    // It moves: two moments of the same reaction differ.
+    const clip = await stage.boundingBox();
+    const frame = async () => (await page.screenshot({ clip })).toString('base64');
+    const one = await frame();
+    await page.waitForTimeout(200);
+    assert.notEqual(await frame(), one, 'the character stands still');
+    await page.locator('.answer').getByText('💃').waitFor();
+    await gone();
+    // The answer brings its own reaction.
+    await say(page, 'I have good news');
+    await page.locator('.answer').getByText('Congratulations! 🥳').waitFor();
+    await acting('party');
+    assert.deepEqual(await page.evaluate(() => window.played), ['sound-giggle.mp3', 'sound-dance.mp3', 'sound-party.mp3']);
+    await page.goto(`${WEB}/settings`);
+    await page.getByRole('group', { name: 'Reaction sound' }).getByText('Silent').click();
+    await page.goto(`${WEB}/chat?mascot=image`);
+    await say(page, '👏');
+    // This browser asks for less motion, so it gets the still picture; others get the film.
+    await page.locator('.reaction-stage[data-reaction="clap"] img[src$="/clap-still.webp"]').waitFor();
+    await gone();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await say(page, '👏');
+    await page.locator('.reaction-stage[data-reaction="clap"] img[src$="/clap.webp"]').waitFor();
+    assert.deepEqual(await page.evaluate(() => window.played), []);
+  },
+
   async 'password reset by code, then password change asks for the current one'({ page }) {
     const email = await createUser(supabase);
     await page.goto(`${WEB}/forgot`);

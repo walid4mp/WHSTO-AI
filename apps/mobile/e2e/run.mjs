@@ -54,6 +54,23 @@ const tests = {
     await page.waitForURL('**/login');
   },
 
+  async 'reactions: emoji, orders in words and answers move the character'(page) {
+    await login(page);
+    await page.goto(`${WEB}/chat`);
+    await button(page, 'React').click();
+    await shot(page, 'reactions');
+    await button(page, 'Laugh').click();
+    await page.getByTestId('reaction-laugh').locator('img').first().waitFor();
+    await shot(page, 'reaction-laugh');
+    await text(page, 'Ha ha ha! Good one! 😂').waitFor();
+    await page.getByTestId('reaction-laugh').waitFor({ state: 'detached', timeout: 15_000 });
+    await say(page, 'Dance with emojis');
+    await page.getByTestId('reaction-dance').waitFor();
+    await say(page, 'I have good news');
+    await page.getByTestId('reaction-party').waitFor();
+    await fits(page, 'chat');
+  },
+
   async 'mascot: welcomes, thinks in a chat, stays clear of controls, moves, opens features, hides'(page) {
     await page.goto(`${WEB}/welcome`);
     await page.getByTestId('mascot').locator('img').first().waitFor({ state: 'attached' });

@@ -70,7 +70,8 @@ export const REACTIONS = {
 
 export type ReactionId = keyof typeof REACTIONS;
 export const REACTION_IDS = Object.keys(REACTIONS) as ReactionId[];
-export const reactionEmoji = (id: ReactionId): string => REACTIONS[id].emoji[0];
+/** The heart is an old character that needs a mark to be drawn in colour. */
+export const reactionEmoji = (id: ReactionId): string => REACTIONS[id].emoji[0].replace('❤', '❤\ufe0f');
 
 const byEmoji = new Map<string, ReactionId>(REACTION_IDS.flatMap((id) => REACTIONS[id].emoji.map((e) => [e, id] as const)));
 const byWords = new Map<string, ReactionId>(REACTION_IDS.flatMap((id) => REACTIONS[id].words.map((w) => [w, id] as const)));

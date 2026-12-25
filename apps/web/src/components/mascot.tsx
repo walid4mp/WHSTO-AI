@@ -40,9 +40,10 @@ function useMascot(load: Load, state: MascotState, onReady?: (shown: boolean) =>
   return host;
 }
 
-const forced = () => (/[?&]mascot=(3d|image)\b/.exec(location.search)?.[1] ?? 'auto') as 'auto' | '3d' | 'image';
+// Read once: a new chat soon replaces the address.
+const forced = (typeof location === 'undefined' ? 'auto' : /[?&]mascot=(3d|image)\b/.exec(location.search)?.[1] ?? 'auto') as 'auto' | '3d' | 'image';
 const stage = (pedestal: boolean): Load => async (host) =>
-  (await import('@whsto/mascot')).createMascot(host, { assets: asset('/mascot'), pedestal, follow: true, mode: forced(), light: document.documentElement.dataset.theme === 'light' });
+  (await import('@whsto/mascot')).createMascot(host, { assets: asset('/mascot'), pedestal, follow: true, mode: forced, light: document.documentElement.dataset.theme === 'light' });
 const plain = stage(false);
 const raised = stage(true);
 const small: Load = async (host) => new (await import('@whsto/mascot/pictures')).Pictures(host, { assets: asset('/mascot'), mini: true });
