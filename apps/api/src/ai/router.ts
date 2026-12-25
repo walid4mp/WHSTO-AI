@@ -268,6 +268,7 @@ export class AiRouter {
   }
 
   private async once<T>(capability: Capability, ctx: CallContext, call: (a: ProviderAdapter, r: Route, u: TokenUsage) => Promise<T>, needs: Needs = {}, made?: Made): Promise<T> {
+    let code: 'ai_failed' | 'ai_quota' = 'ai_failed';
     for (const route of await this.select(capability, ctx, needs)) {
       const usage: TokenUsage = { input: 0, output: 0, cached: 0 };
       const startedAt = Date.now();
@@ -280,10 +281,11 @@ export class AiRouter {
         if (ctx.signal.aborted) throw error;
         this.log.warn({ err: error, provider: route.provider, task: ctx.task }, 'AI provider failed');
         if (error instanceof AiError && error.code === 'ai_refused') throw new AppError(502, 'ai_refused');
+        if (error instanceof AiError && error.code === 'ai_quota') code = 'ai_quota';
         this.rest(route);
       }
     }
-    throw new AppError(502, 'ai_failed');
+    throw new AppError(502, code);
   }
 
   transcribe(audio: Sound, ctx: CallContext): Promise<string> {

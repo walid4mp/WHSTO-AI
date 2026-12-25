@@ -626,7 +626,9 @@ export function useChat(options: {
     } finally {
       batch.flush();
       if (live()) setPhase('idle');
-      for (const key of ['conversations', 'usage', 'actions', 'files', 'media']) void client.invalidateQueries({ queryKey: [key] });
+      for (const key of ['conversations', 'usage', 'actions', 'files']) void client.invalidateQueries({ queryKey: [key] });
+      // The list only: the pictures shown in the chat follow themselves.
+      void client.invalidateQueries({ queryKey: ['media', 'image'] });
     }
   }, [api, client, locale, timezone]);
 

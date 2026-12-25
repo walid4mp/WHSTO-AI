@@ -105,9 +105,11 @@ export interface Route {
   strengths: string[];
 }
 
+/** `ai_quota`: the service's own free allowance for the day is used up, for everybody. */
+export type AiErrorCode = 'ai_failed' | 'ai_refused' | 'ai_quota';
 export class AiError extends Error {
-  readonly code: 'ai_failed' | 'ai_refused';
-  constructor(code: 'ai_failed' | 'ai_refused', message: string = code) {
+  readonly code: AiErrorCode;
+  constructor(code: AiErrorCode, message: string = code) {
     super(message);
     this.code = code;
   }

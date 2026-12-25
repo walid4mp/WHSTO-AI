@@ -110,6 +110,10 @@ describe('Cloudflare adapter (recorded shapes, not the real service)', () => {
     answer(400, { success: false, errors: [{ code: 3030, message: 'Input prompt contains NSFW content.' }] });
     await expect(run()).rejects.toMatchObject({ code: 'ai_refused' });
     answer(429, { success: false, errors: [{ code: 4006, message: 'daily free allocation used' }] });
+    await expect(run()).rejects.toMatchObject({ code: 'ai_quota' });
+    answer(429, { success: false, errors: [{ code: 3036, message: 'Account limited' }] });
+    await expect(run()).rejects.toMatchObject({ code: 'ai_quota' });
+    answer(429, { success: false, errors: [{ code: 3040, message: 'Capacity temporarily exceeded' }] });
     await expect(run()).rejects.toMatchObject({ code: 'ai_failed' });
   });
 });

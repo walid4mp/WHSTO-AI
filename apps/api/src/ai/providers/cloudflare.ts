@@ -8,6 +8,9 @@ const TIMEOUT = 60_000;
 /** Cloudflare asks for reference pictures smaller than 512 by 512. */
 const MAX_REFERENCE = 511;
 
+/** The free allowance of the day. Other answers with status 429 only mean that it is busy. */
+const USED_UP = /\b(3036|4006)\b|daily free allocation/i;
+
 /** Cloudflare Workers AI over its REST API. */
 export function createCloudflare(token: string, account: string, base = 'https://api.cloudflare.com/client/v4'): ProviderAdapter {
   return {
@@ -34,7 +37,7 @@ export function createCloudflare(token: string, account: string, base = 'https:/
       const image = answer.result?.image;
       if (response.ok && image) return Buffer.from(image, 'base64');
       const problem = answer.errors?.map((e) => `${e.code ?? ''} ${e.message ?? ''}`).join('; ') ?? '';
-      throw new AiError(/nsfw|flagged|safety|moderat/i.test(problem) ? 'ai_refused' : 'ai_failed', `Cloudflare answered ${response.status}: ${problem.slice(0, 300)}`);
+      throw new AiError(/nsfw|flagged|safety|moderat/i.test(problem) ? 'ai_refused' : USED_UP.test(problem) ? 'ai_quota' : 'ai_failed', `Cloudflare answered ${response.status}: ${problem.slice(0, 300)}`);
     },
   };
 }

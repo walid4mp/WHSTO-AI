@@ -92,6 +92,7 @@ export function createMock(): ProviderAdapter {
     },
 
     async image(_model, { prompt, images, width, height, transparent }, _usage, signal) {
+      if (prompt.includes('simulate-quota')) throw new AiError('ai_quota');
       if (prompt.includes('simulate-fail')) throw new Error('Simulated provider failure');
       if (prompt.includes('simulate-refusal')) throw new AiError('ai_refused');
       await sleep(prompt.includes('slow') ? 3000 : 50, undefined, { signal });

@@ -1252,6 +1252,7 @@ export const fr: Messages = {
   'error.ai_unavailable': "Aucun fournisseur d'IA n'est connecté au serveur.",
   'error.ai_failed': "Le fournisseur d'IA n'a pas répondu. Réessayez.",
   'error.ai_refused': "L'IA a refusé cette demande. Essayez de la reformuler.",
+  'error.ai_quota': "Le quota gratuit d'images partagé est épuisé pour aujourd'hui. Il se renouvelle à minuit UTC, et rien n'a été retiré de votre propre quota.",
   'error.file_type': "Ce type de fichier n'est pas pris en charge.",
   'error.file_size': "Le fichier dépasse 20 Mo.",
   'error.image_size': "Cette image dépasse 5 Mo. Choisissez-en une plus petite.",

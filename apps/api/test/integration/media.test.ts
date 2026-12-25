@@ -85,6 +85,7 @@ describe('image studio (simulated model)', () => {
     expect(refused).toMatchObject({ status: 'failed', error_code: 'ai_refused', url: null });
     const failed = await finished(user, (await make(user, { tool: 'generate', prompt: 'simulate-fail' })).body.id);
     expect(failed.error_code).toBe('ai_failed');
+    expect((await finished(user, (await make(user, { tool: 'generate', prompt: 'simulate-quota' })).body.id)).error_code).toBe('ai_quota');
     expect(await used(user)).toBe(before);
     expect((await user.json('GET', `/v1/media/${failed.id}/link?purpose=download`)).body.error.code).toBe('media_not_ready');
   });

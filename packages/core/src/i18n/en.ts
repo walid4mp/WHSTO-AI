@@ -1250,6 +1250,7 @@ export const en = {
   'error.ai_unavailable': "No AI provider is connected on the server.",
   'error.ai_failed': "The AI provider didn't respond. Try again.",
   'error.ai_refused': "The AI declined this request. Try rephrasing it.",
+  'error.ai_quota': "Today's shared free picture allowance is used up. It renews at midnight UTC, and nothing was taken from your own allowance.",
   'error.file_type': "This file type isn't supported.",
   'error.file_size': "The file is larger than 20 MB.",
   'error.image_size': "This image is larger than 5 MB. Use a smaller one.",

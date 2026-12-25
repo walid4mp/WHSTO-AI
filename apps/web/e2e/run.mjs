@@ -662,6 +662,8 @@ const tests = {
     await page.getByRole('dialog').last().getByRole('button', { name: 'Delete' }).click();
     await picture.waitFor({ state: 'detached' });
     assert.equal(await page.locator('.answer').count(), 1, 'the answer stays');
+    await say(page, 'Draw simulate-quota');
+    await page.getByText("Today's shared free picture allowance is used up").waitFor();
   },
 
   async 'chat: stop keeps the partial answer, failure offers a retry'({ page }) {
