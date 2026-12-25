@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useActions } from '@whsto/core/react';
+import { useActions, useFeature } from '@whsto/core/react';
 import { House, LayoutGrid, ListTodo, MessageSquare, Mic } from '@/components/icons';
 import { fontFor } from '@/components/ui';
 import { useUi } from '@/lib/preferences';
@@ -17,6 +17,7 @@ export default function TabsLayout() {
   const { p, t } = useUi();
   const insets = useSafeAreaInsets();
   const { items } = useActions('pending');
+  const voice = useFeature()('voice');
   return (
     <Tabs screenOptions={{
       headerShown: false, tabBarActiveTintColor: p.violet, tabBarInactiveTintColor: p.muted, sceneStyle: { backgroundColor: p.bg },
@@ -26,6 +27,7 @@ export default function TabsLayout() {
       {TABS.map(({ name, label, icon: Icon }) => (
         <Tabs.Screen key={name} name={name} options={{
           title: t(label), tabBarIcon: ({ color }) => <Icon size={22} color={String(color)} />,
+          ...(name === 'voice' && !voice ? { href: null } : {}),
           ...(name === 'menu' && items.length ? { tabBarBadge: items.length } : {}),
         }} />
       ))}

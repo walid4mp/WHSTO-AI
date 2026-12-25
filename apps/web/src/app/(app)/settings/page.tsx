@@ -2,7 +2,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Download, LogOut, Trash2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { authErrorKey, errorKey, formatMoment, IMAGE_ACCEPT, LOCALES, localeNames, type Locale, type MessageKey, type Profile } from '@whsto/core';
+import { authErrorKey, errorKey, formatMoment, IMAGE_ACCEPT, LOCALES, localeNames, USERNAME, type Locale, type MessageKey, type Profile } from '@whsto/core';
 import { uploadForm, useApi, useProfile, useRemove, useSend, useSessions, useUpdateProfile } from '@whsto/core/react';
 import { PasswordInput } from '@/components/auth';
 import { GitHubSection } from '@/components/github';
@@ -31,6 +31,8 @@ export default function SettingsPage() {
   );
 }
 
+type Flag = 'notifications_enabled' | 'memory_enabled' | 'notify_creations' | 'notify_account' | 'notify_news' | 'notify_promos';
+
 function Sections({ profile }: { profile: Profile }) {
   const { t, locale, theme, setLocale, setTheme, mascot, setMascot, reactionSound, setReactionSound } = usePreferences();
   const api = useApi();
@@ -44,8 +46,9 @@ function Sections({ profile }: { profile: Profile }) {
   const photo = useSend(async (a, file: File | null) =>
     setProfile(file ? await a.post<Profile>('/v1/me/avatar', uploadForm(await prepareFile(file))) : await a.del<Profile>('/v1/me/avatar')), []);
   const exporting = useSend(async () => saveBlob(await (await api.raw('GET', '/v1/me/export')).blob(), 'whsto-ai-data.json'), []);
-  const change = (body: Partial<Pick<Profile, 'locale' | 'theme' | 'notifications_enabled' | 'memory_enabled'>>) => update.mutate(body, { onError: toast.error });
-  const toggled = (key: 'notifications_enabled' | 'memory_enabled') => (update.isPending ? (update.variables[key] ?? profile[key]) : profile[key]);
+  const [username, setUsername] = useState(profile.username ?? '');
+  const change = (body: Partial<Pick<Profile, 'locale' | 'theme' | Flag>>) => update.mutate(body, { onError: toast.error });
+  const toggled = (key: Flag) => (update.isPending ? (update.variables[key] ?? profile[key]) : profile[key]);
 
   return (
     <>
@@ -64,6 +67,10 @@ function Sections({ profile }: { profile: Profile }) {
         <form className="row" style={{ alignItems: 'flex-end' }} onSubmit={(e) => { e.preventDefault(); update.mutate({ display_name: name }, { onSuccess: () => toast.ok(t('common.saved')), onError: toast.error }); }}>
           <div className="grow"><Field label={t('auth.name')}><input className="input" dir={name ? 'auto' : undefined} autoComplete="name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></Field></div>
           <Button type="submit" disabled={name.trim() === profile.display_name}>{t('common.save')}</Button>
+        </form>
+        <form className="row" style={{ alignItems: 'flex-end' }} onSubmit={(e) => { e.preventDefault(); update.mutate({ username: username.trim() || null }, { onSuccess: () => toast.ok(t('common.saved')), onError: toast.error }); }}>
+          <div className="grow"><Field label={t('profile.username')} hint={t('profile.username_hint')}><input className="input" dir="ltr" autoCapitalize="none" autoComplete="username" spellCheck={false} maxLength={20} value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} /></Field></div>
+          <Button type="submit" disabled={username === (profile.username ?? '') || (username !== '' && !USERNAME.test(username))}>{t('common.save')}</Button>
         </form>
         <div className="setting"><div><h3>{t('auth.email')}</h3><p className="muted" dir="ltr">{profile.email}</p></div><Button onClick={() => setDialog('email')}>{t('settings.email_change')}</Button></div>
       </section>
@@ -89,8 +96,17 @@ function Sections({ profile }: { profile: Profile }) {
       </section>
 
       <section className="settings-section">
-        <h2>{t('nav.reminders')}, {t('nav.memory')}</h2>
+        <h2>{t('notifications.kinds')}</h2>
         <Switch label={t('settings.notifications')} checked={toggled('notifications_enabled')} onChange={(v) => change({ notifications_enabled: v })} />
+        <Switch label={t('notifications.creations')} checked={toggled('notify_creations')} onChange={(v) => change({ notify_creations: v })} />
+        <Switch label={t('notifications.account')} checked={toggled('notify_account')} onChange={(v) => change({ notify_account: v })} />
+        <Switch label={t('notifications.news')} checked={toggled('notify_news')} onChange={(v) => change({ notify_news: v })} />
+        <Switch label={t('notifications.promos')} checked={toggled('notify_promos')} onChange={(v) => change({ notify_promos: v })} />
+        <p className="muted">{t('notifications.promos_hint')} {t('notifications.always')}</p>
+      </section>
+
+      <section className="settings-section">
+        <h2>{t('nav.memory')}</h2>
         <Switch label={t('memory.enable')} checked={toggled('memory_enabled')} onChange={(v) => change({ memory_enabled: v })} />
       </section>
 

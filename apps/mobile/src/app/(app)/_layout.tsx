@@ -3,8 +3,9 @@ import { router, Stack, type ErrorBoundaryProps } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ApiError } from '@whsto/core';
-import { useCapabilities, useNotifications, useProfile, useUpdateProfile } from '@whsto/core/react';
+import { ApiError, may } from '@whsto/core';
+import { useAppInfo, useCapabilities, useNotifications, useProfile, useUpdateProfile } from '@whsto/core/react';
+import { Splash, Wordmark } from '@/components/brand';
 import { Assistant } from '@/components/mascot';
 import { Btn, Txt } from '@/components/ui';
 import { CharacterProvider } from '@/lib/character';
@@ -39,7 +40,8 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 
 export default function AppLayout() {
   const { p, t, setLocale, setTheme } = useUi();
-  const { data: profile } = useProfile();
+  const { data: profile, isPending } = useProfile();
+  const closed = useAppInfo().data?.maintenance;
   const { mutate: updateProfile } = useUpdateProfile();
   const { status } = useNotificationPermission();
   useReminderDelivery(profile?.notifications_enabled, t('nav.reminders'), status);
@@ -56,6 +58,13 @@ export default function AppLayout() {
     if (profile.timezone !== zone) updateProfile({ timezone: zone });
   }, [profile, setLocale, setTheme, updateProfile]);
 
+  if (closed && !may(profile?.role, 'overview')) {
+    return isPending ? <Splash /> : (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16, padding: 24, backgroundColor: p.bg }}>
+        <Wordmark /><Txt v="title" accessibilityRole="header" style={{ textAlign: 'center' }}>{t('app.maintenance')}</Txt><Txt c="muted" style={{ textAlign: 'center' }}>{t('error.maintenance')}</Txt>
+      </View>
+    );
+  }
   return (
     <CharacterProvider><View style={{ flex: 1, backgroundColor: p.bg }}>
       <View style={{ flex: 1 }}><Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: p.bg } }} /><Assistant /></View>

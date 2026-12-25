@@ -8,7 +8,7 @@
     "start": "node --env-file-if-exists=.env src/server.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run test/unit",
-    "test:integration": "vitest run test/integration"
+    "test:integration": "vitest run test/integration --exclude '**/platform.test.ts' && vitest run test/integration/platform.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

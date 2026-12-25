@@ -9,6 +9,8 @@ import {
   useChangeSetting, useChangeUser, useDiscoverModels, useProfile, useTestModel,
 } from '@whsto/core/react';
 import { useUi } from '@/lib/preferences';
+import { usePersonBlock } from '@whsto/core/admin';
+import { Block } from './admin-view';
 import { Btn, Choice, Confirm, Empty, ErrorState, Forward, Input, Item, LinkText, QueryView, Row, Sheet, Skeleton, Toggle, Txt, useToast } from './ui';
 
 export function Overview() {
@@ -84,13 +86,15 @@ function Person({ id, onClose }: { id: string; onClose: () => void }) {
   const user = query.data?.user;
   return <Sheet title={user ? user.display_name || user.email : t('common.loading')} onClose={onClose}><QueryView query={query}>{(data) => <Details data={data} />}</QueryView></Sheet>;
 }
-function Details({ data: { user, limits } }: { data: AdminUserDetail }) {
+function Details({ data }: { data: AdminUserDetail }) {
+  const { user, limits } = data;
   const { t, locale } = useUi();
   const toast = useToast();
   const me = useProfile().data;
   const change = useChangeUser();
   const [role, setRole] = useState<Role | null>(null);
   const [reason, setReason] = useState<string | null>(null);
+  const has = usePersonBlock({ t, locale, role: me?.role ?? 'user' }, data);
   if (!me) return null;
   const below = me.id !== user.id && outranks(me.role, user.role);
   const send = (vars: Parameters<typeof change.mutate>[0], close = () => undefined as void) =>
@@ -102,6 +106,7 @@ function Details({ data: { user, limits } }: { data: AdminUserDetail }) {
       {below && may(me.role, 'roles')
         ? <Choice label={t('admin.role')} value={user.role} onChange={(r) => { if (r !== user.role) setRole(r); }} options={ROLES.filter((r) => r === user.role || outranks(me.role, r)).map((value) => ({ value, label: t(`role.${value}`) }))} />
         : <Txt>{`${t('admin.role')}: ${t(`role.${user.role}`)}`}</Txt>}
+      <Block block={has} />
       {limits.map((l) => <LimitRow key={`${l.kind}${l.daily}${l.monthly}`} limit={l} edit={may(me.role, 'limits') ? (v) => send({ id: user.id, action: 'limits', kind: l.kind, ...v }) : null} />)}
       {below && may(me.role, 'suspend') ? (user.suspended_at
         ? <><Txt c="danger">{user.suspended_reason ? `${t('admin.suspended')}: ${user.suspended_reason}` : t('admin.suspended')}</Txt><Btn title={t('admin.restore')} busy={change.isPending} onPress={() => send({ id: user.id, action: 'suspension', suspended: false, reason: '' })} /></>

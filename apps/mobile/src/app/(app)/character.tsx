@@ -4,7 +4,7 @@ import { Keyboard, View } from 'react-native';
 import {
   ACTIVITY_IDS, DEFAULT_CHARACTER, FAMILY_TOPIC_MAX, familyOf, memberName, OUTFIT_IDS, OUTFITS, radius, REACTION_IDS, reactionEmoji, REACTIONS, readOrder, RELATIVES, VOICES, type CharacterSettings,
 } from '@whsto/core';
-import { useApi, useCapabilities, useCharacter, useFamilyConversation } from '@whsto/core/react';
+import { useApi, useAppInfo, useCapabilities, useCharacter, useFamilyConversation } from '@whsto/core/react';
 import { filmOf } from '@whsto/mascot/family-spots';
 import { react } from '@whsto/mascot/states';
 import { FamilyRoom, type Room } from '@/components/family';
@@ -22,6 +22,7 @@ export default function Character() {
   const toast = useToast();
   const { settings, change } = useCharacter();
   const { data: can } = useCapabilities();
+  const off = useAppInfo().data?.wardrobe_off;
   const speaker = useSpeaker(useApi(), can?.tts ?? false, locale);
   const [together, setTogether] = useState(false);
   const [order, setOrder] = useState('');
@@ -62,7 +63,7 @@ export default function Character() {
       <Surface>
         <Txt v="lead" w={600} accessibilityRole="header">{t('character.wardrobe')}</Txt>
         <View accessibilityRole="radiogroup" accessibilityLabel={t('character.wardrobe')} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-          {OUTFIT_IDS.map((id) => {
+          {OUTFIT_IDS.filter((id) => !off?.includes(id)).map((id) => {
             const on = settings.outfit === id;
             return (
               <Tap key={id} accessibilityRole="radio" aria-checked={on} accessibilityLabel={OUTFITS[id].name[locale]} onPress={() => set({ outfit: id })}

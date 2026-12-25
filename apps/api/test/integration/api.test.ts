@@ -393,11 +393,26 @@ describe('rate limits', () => {
 });
 
 describe('account data', () => {
+  it('counts people one by one, and made-up tokens against their address', async () => {
+    const [busy, calm] = await Promise.all([createUser(url), createUser(url)]);
+    const left = async (token?: string) => Number((await fetch(`${url}/v1/${token === busy.token || token === calm.token ? 'reminders' : 'capabilities'}`, { headers: token ? { authorization: `Bearer ${token}` } : {} })).headers.get('x-ratelimit-remaining'));
+    await Promise.all([busy.json('GET', '/v1/me'), calm.json('GET', '/v1/me')]);
+    const first = await left(busy.token);
+    for (let i = 0; i < 5; i++) await left(busy.token);
+    expect(await left(busy.token)).toBe(first - 6);
+    expect(await left(calm.token)).toBeGreaterThan(first - 3);
+    const address = await left();
+    expect(address).toBeGreaterThan(1);
+    expect(await left('x'.repeat(40))).toBe(address - 1);
+  });
   it('exports, then deletes everything after a password check', async () => {
     const leaving = await createUser(url);
     await leaving.upload('mine.txt', 'my text');
     await leaving.chat('Add a task');
+    await leaving.json('POST', '/v1/support', { topic: 'idea', subject: 'Exported', body: 'My words' });
     const dump = (await leaving.json('GET', '/v1/me/export')).body;
+    expect(dump.support_tickets).toMatchObject([{ subject: 'Exported', support_messages: [{ staff: false, body: 'My words' }] }]);
+    expect(dump).toMatchObject({ payments: [], subscriptions: [], credit_entries: [] });
     expect(dump.messages).toHaveLength(2);
     expect((await leaving.json('DELETE', '/v1/me', { password: 'wrong' })).status).toBe(403);
     expect((await leaving.json('DELETE', '/v1/me', { password: PASSWORD })).status).toBe(204);

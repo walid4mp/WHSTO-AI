@@ -1,31 +1,39 @@
-import { useState } from 'react';
-import { may, type MessageKey, type Permission } from '@whsto/core';
+import { router, useLocalSearchParams } from 'expo-router';
+import type { ComponentType } from 'react';
+import { View } from 'react-native';
+import type { Role } from '@whsto/core';
+import { ADMIN_SECTIONS, sectionsFor, type OwnScreen } from '@whsto/core/admin';
 import { useProfile } from '@whsto/core/react';
 import { Limits, Models, Overview, People, Trail } from '@/components/admin';
-import { Choice, Empty, QueryView, Screen } from '@/components/ui';
+import { section } from '@/components/admin-view';
+import { Empty, Forward, Item, QueryView, Screen, Txt } from '@/components/ui';
 import { useUi } from '@/lib/preferences';
 
-const TABS: { value: string; label: MessageKey; needs: Permission; Body: () => React.ReactNode }[] = [
-  { value: 'overview', label: 'admin.overview', needs: 'overview', Body: Overview },
-  { value: 'people', label: 'admin.users', needs: 'users', Body: People },
-  { value: 'models', label: 'admin.models', needs: 'models', Body: Models },
-  { value: 'limits', label: 'admin.settings', needs: 'limits', Body: Limits },
-  { value: 'trail', label: 'admin.audit', needs: 'audit', Body: Trail },
-];
+type Body = ComponentType<{ role: Role }>;
+const OWN: Record<OwnScreen, () => React.ReactNode> = { overview: Overview, people: People, models: Models, limits: Limits, trail: Trail };
+const BODIES = Object.fromEntries(ADMIN_SECTIONS.flatMap(({ items }) => items.map((s): [string, Body] => [s.id, s.view ? section(s.view) : OWN[s.id]])));
 
-/** Hides what a person cannot do. The server decides again on every request. */
+/** The list of sections, or one of them. Hides what a person cannot do; the server decides again on every request. */
 export default function Admin() {
   const { t } = useUi();
-  const [wanted, setWanted] = useState('overview');
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
+  const profile = useProfile();
+  const groups = profile.data ? sectionsFor(profile.data.role) : [];
+  const now = groups.flatMap((g) => g.items).find((s) => s.id === tab);
+  const Body = now ? BODIES[now.id] : undefined;
   return (
-    <Screen back title={t('nav.admin')}>
-      <QueryView query={useProfile()}>
-        {({ role }) => {
-          const tabs = TABS.filter((x) => may(role, x.needs));
-          const tab = tabs.find((x) => x.value === wanted) ?? tabs[0];
-          if (!tab) return <Empty title={t('admin.no_access')} />;
-          return <><Choice value={tab.value} onChange={setWanted} options={tabs.map((x) => ({ value: x.value, label: t(x.label) }))} /><tab.Body /></>;
-        }}
+    <Screen back title={now ? t(`admin.section.${now.id}`) : t('nav.admin')}>
+      <QueryView query={profile}>
+        {({ role }) => !groups.length ? <Empty title={t('admin.no_access')} /> : Body ? <Body role={role} /> : groups.map((g) => (
+          <View key={g.group}>
+            <Txt c="muted" accessibilityRole="header">{t(`admin.group.${g.group}`)}</Txt>
+            {g.items.map((s, i) => (
+              <Item key={s.id} last={i === g.items.length - 1} label={t(`admin.section.${s.id}`)} onPress={() => router.push({ pathname: '/admin', params: { tab: s.id } })}>
+                <Txt style={{ flex: 1 }}>{t(`admin.section.${s.id}`)}</Txt><Forward />
+              </Item>
+            ))}
+          </View>
+        ))}
       </QueryView>
     </Screen>
   );

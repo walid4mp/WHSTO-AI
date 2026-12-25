@@ -9,9 +9,10 @@ import { Markdown } from '@/components/markdown';
 import { Sources } from '@/components/sources';
 import { Btn, Choice, Empty, ErrorState, Input, Screen, Surface, Txt, useCopy } from '@/components/ui';
 import { pickFiles } from '@/lib/pick';
+import { gated } from '@/components/platform';
 import { useUi } from '@/lib/preferences';
 
-export default function Search() {
+function Search() {
   const { p, t, locale } = useUi();
   const { data: can } = useCapabilities();
   const copy = useCopy();
@@ -73,3 +74,5 @@ export default function Search() {
     </Screen>
   );
 }
+
+export default gated('search', Search);

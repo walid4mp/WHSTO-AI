@@ -22,6 +22,8 @@ export const PRIORITIES = ['low', 'medium', 'high'] as const;
 export const TASK_STATUSES = ['todo', 'in_progress', 'done'] as const;
 export const RECURRENCES = ['none', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly'] as const;
 
+/** Small English letters, digits and _, starting with a letter. */
+export const USERNAME = /^[a-z][a-z0-9_]{2,19}$/;
 export const profileUpdateSchema = z.strictObject({
   display_name: z.string().trim().max(80),
   locale: localeSchema,
@@ -29,6 +31,11 @@ export const profileUpdateSchema = z.strictObject({
   timezone: timezoneSchema,
   memory_enabled: z.boolean(),
   notifications_enabled: z.boolean(),
+  username: z.string().trim().toLowerCase().regex(USERNAME).nullable(),
+  notify_creations: z.boolean(),
+  notify_account: z.boolean(),
+  notify_news: z.boolean(),
+  notify_promos: z.boolean(),
   character: characterSchema,
 }).partial();
 

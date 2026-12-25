@@ -5,7 +5,7 @@ import {
   ACTIVITY_IDS, DEFAULT_CHARACTER, FAMILY_TOPIC_MAX, familyOf, memberName, OUTFIT_IDS, OUTFITS, REACTION_IDS, reactionEmoji, REACTIONS, readOrder,
   RELATIVES, VOICES, type OutfitId,
 } from '@whsto/core';
-import { useApi, useCapabilities, useCharacter, useFamilyConversation } from '@whsto/core/react';
+import { useApi, useAppInfo, useCapabilities, useCharacter, useFamilyConversation } from '@whsto/core/react';
 import type { Family } from '@whsto/mascot';
 import { react } from '@whsto/mascot/states';
 import { FamilyStage } from '@/components/family';
@@ -21,6 +21,7 @@ export default function CharacterPage() {
   const toast = useToast();
   const { settings, ready, change } = useCharacter();
   const { data: can } = useCapabilities();
+  const off = useAppInfo().data?.wardrobe_off;
   const speaker = useSpeaker(useApi(), can?.tts ?? false, locale);
   const [together, setTogether] = useState(false);
   const [order, setOrder] = useState('');
@@ -66,7 +67,7 @@ export default function CharacterPage() {
         <section>
           <h2>{t('character.wardrobe')}</h2>
           <div className="wardrobe" role="group" aria-label={t('character.wardrobe')}>
-            {OUTFIT_IDS.map((id) => (
+            {OUTFIT_IDS.filter((id) => !off?.includes(id)).map((id) => (
               <button key={id} type="button" aria-pressed={settings.outfit === id} onClick={() => dress(id)}>
                 <img src={asset(`/mascot/${id === 'classic' ? '' : `wear/${id}-`}idle-still.webp`)} alt="" loading="lazy" width={240} height={270} />{OUTFITS[id].name[locale]}
               </button>

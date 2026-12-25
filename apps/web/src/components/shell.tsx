@@ -1,14 +1,14 @@
 'use client';
 import {
-  Activity, AlarmClock, Bell, Brain, CodeXml, Eye, Files, Gem, Globe, Home, LayoutGrid, ListTodo, MessageSquare, Mic,
-  PenLine, Plus, Settings, Shirt, ShieldCheck, ShieldUser, WandSparkles, type LucideIcon,
+  Activity, AlarmClock, Bell, Brain, CircleHelp, CodeXml, Eye, Files, Gem, Globe, Home, LayoutGrid, ListTodo, MessageSquare, Mic,
+  PenLine, Plus, Settings, Shirt, ShieldCheck, ShieldUser, UserRound, WandSparkles, X, type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { formatMoment, may, type MessageKey } from '@whsto/core';
+import { formatMoment, may, noticeText, PAGES, textIn, type MessageKey } from '@whsto/core';
 import {
-  useActions, useCapabilities, useConversations, useNotifications, useProfile, useReadNotifications, useUpdateProfile,
+  useActions, useAppInfo, useCapabilities, useConversations, useFeature, useNotifications, useProfile, useReadNotifications, useUpdateProfile,
 } from '@whsto/core/react';
 import { asset } from '@/lib/base';
 import { CharacterProvider } from '@/lib/character';
@@ -16,7 +16,7 @@ import { timezone, usePreferences } from '@/lib/preferences';
 import { useSession } from '@/lib/providers';
 import { Splash, Wordmark } from './brand';
 import { Assistant } from './mascot';
-import { Button, Dialog, IconButton, QueryView } from './ui';
+import { Button, Dialog, Empty, IconButton, QueryView } from './ui';
 
 interface NavItem { href: string; label: MessageKey; icon: LucideIcon }
 export const NAV: NavItem[] = [
@@ -36,8 +36,10 @@ export const NAV: NavItem[] = [
 ];
 export const ADMIN: NavItem = { href: '/admin', label: 'nav.admin', icon: ShieldUser };
 export const MORE: NavItem[] = [
+  { href: '/profile', label: 'nav.profile', icon: UserRound },
   { href: '/plans', label: 'nav.plans', icon: Gem },
   { href: '/usage', label: 'nav.usage', icon: Activity },
+  { href: '/help', label: 'nav.help', icon: CircleHelp },
   { href: '/settings', label: 'nav.settings', icon: Settings },
 ];
 const TABS: NavItem[] = [
@@ -70,6 +72,7 @@ export function PendingCount() {
 
 /** Shows new reminders as system notifications while a tab is open. */
 function useBrowserNotifications(enabled: boolean) {
+  const { t, locale } = usePreferences();
   const { data } = useNotifications();
   const seen = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -78,7 +81,8 @@ function useBrowserNotifications(enabled: boolean) {
       for (const n of data) {
         if (!n.read_at && !seen.current.has(n.id)) {
           try {
-            new Notification(n.title, { body: n.body, tag: n.id, icon: asset('/icon.svg') });
+            const { title, body } = noticeText(n, t, locale);
+            new Notification(title, { body, tag: n.id, icon: asset('/icon.svg') });
           } catch {
             // Some mobile browsers allow this only from a service worker; the bell still shows it.
           }
@@ -86,7 +90,7 @@ function useBrowserNotifications(enabled: boolean) {
       }
     }
     seen.current = new Set(data.map((n) => n.id));
-  }, [data, enabled]);
+  }, [data, enabled, t, locale]);
 }
 
 function NotificationBell() {
@@ -104,11 +108,12 @@ function NotificationBell() {
             {(list) => list.length ? (
               <>
                 <ul className="list">
-                  {list.map((n) => (
+                  {list.map((n) => ({ n, words: noticeText(n, t, locale) })).map(({ n, words }) => (
                     <li key={n.id}>
                       <div className="grow">
-                        <h3>{n.title}</h3>
-                        {n.body ? <p className="muted">{n.body}</p> : null}
+                        <h3 dir="auto">{words.title}</h3>
+                        {words.body ? <p className="muted" dir="auto">{words.body}</p> : null}
+                        {n.link ? <p>{n.link.startsWith('/') ? <Link href={n.link} onClick={() => setOpen(false)}>{t('common.open')}</Link> : <a href={n.link} target="_blank" rel="noopener noreferrer">{t('common.open')}</a>}</p> : null}
                         <time className={n.read_at ? 'tag' : 'tag tag-now'} dateTime={n.created_at}>{formatMoment(n.created_at, locale)}</time>
                       </div>
                     </li>
@@ -144,6 +149,12 @@ function RecentChats() {
   );
 }
 
+/** Leaves out the pages an administrator switched off. */
+export function useOpenPages(items: NavItem[]) {
+  const on = useFeature();
+  return items.filter((x) => !PAGES[x.href] || on(PAGES[x.href]!));
+}
+
 function NavLink({ item, path }: { item: NavItem; path: string }) {
   const { t } = usePreferences();
   return (
@@ -163,10 +174,36 @@ export function AppShell({ children }: { children: ReactNode }) {
   return session ? <CharacterProvider key={session.user.id}><SignedIn>{children}</SignedIn></CharacterProvider> : <Splash />;
 }
 
+const HIDDEN_NEWS = 'whsto.news-hidden';
+/** What the administrators want everybody to read. Each stays hidden on this device once it is closed. */
+function News() {
+  const { t, locale } = usePreferences();
+  const list = useAppInfo().data?.announcements ?? [];
+  const [hidden, setHidden] = useState<string[]>(() => (localStorage.getItem(HIDDEN_NEWS) ?? '').split(','));
+  const hide = (id: string) => {
+    const next = [...hidden, id].slice(-30);
+    localStorage.setItem(HIDDEN_NEWS, next.join());
+    setHidden(next);
+  };
+  return list.filter((a) => !hidden.includes(a.id)).map((a) => {
+    const words = <><b>{textIn(a.title, locale)}</b> {textIn(a.body, locale)}</>;
+    return (
+      <aside key={a.id} className="news" data-tone={a.tone}>
+        <p>{words} {a.link ? a.link.startsWith('/') ? <Link href={a.link}>{t('common.open')}</Link> : <a href={a.link} target="_blank" rel="noopener noreferrer">{t('common.open')}</a> : null}</p>
+        <IconButton icon={X} label={t('news.hide')} onClick={() => hide(a.id)} />
+      </aside>
+    );
+  });
+}
+
 function SignedIn({ children }: { children: ReactNode }) {
   const { t, setLocale, setTheme } = usePreferences();
   const path = usePathname().replace(/(.)\/$/, '$1');
-  const { data: profile } = useProfile();
+  const { data: profile, isPending } = useProfile();
+  const info = useAppInfo().data;
+  const on = useFeature();
+  const nav = useOpenPages(NAV);
+  const tabs = useOpenPages(TABS);
   const { data: capabilities } = useCapabilities();
   const { mutate: updateProfile } = useUpdateProfile();
   const online = useSyncExternalStore(watchOnline, () => navigator.onLine, () => true);
@@ -186,6 +223,10 @@ function SignedIn({ children }: { children: ReactNode }) {
 
   const notice = !online ? t('app.offline') : capabilities?.mock ? t('app.mock') : null;
   const inChat = path === '/chat';
+  const page = PAGES[path];
+  if (info?.maintenance && !may(profile?.role, 'overview')) {
+    return isPending ? <Splash /> : <main className="closed"><Wordmark /><h1>{t('app.maintenance')}</h1><p className="muted">{t('error.maintenance')}</p></main>;
+  }
   return (
     <div className={`shell${inChat ? ' chat-page' : ''}`}>
       <a className="skip-link" href="#main">{t('nav.skip')}</a>
@@ -193,16 +234,17 @@ function SignedIn({ children }: { children: ReactNode }) {
         <div className="sidebar-top"><Link href="/home"><Wordmark /></Link><NotificationBell /></div>
         <Link href="/chat" className="button button-primary"><Plus size={18} aria-hidden="true" /> {t('nav.new_chat')}</Link>
         <nav aria-label={t('nav.menu')}>
-          <ul className="nav">{NAV.map((item) => <li key={item.href}><NavLink item={item} path={path} /></li>)}</ul>
+          <ul className="nav">{nav.map((item) => <li key={item.href}><NavLink item={item} path={path} /></li>)}</ul>
         </nav>
         <RecentChats />
         <div className="row">
-          <Link href="/settings" className="account grow" aria-label={t('nav.settings')}>
+          <Link href="/profile" className="account grow" aria-label={t('nav.profile')}>
             <Avatar name={profile?.display_name ?? ''} url={profile?.avatar_url ?? null} />
             <span className="truncate" dir="auto">{profile?.display_name || profile?.email}</span>
           </Link>
           {may(profile?.role, 'overview') ? <Link href="/admin" className="icon-button" aria-label={t('nav.admin')} title={t('nav.admin')}><ShieldUser size={20} aria-hidden="true" /></Link> : null}
-          <Link href="/usage" className="icon-button" aria-label={t('nav.usage')} title={t('nav.usage')}><Activity size={20} aria-hidden="true" /></Link>
+          <Link href="/help" className="icon-button" aria-label={t('nav.help')} title={t('nav.help')}><CircleHelp size={20} aria-hidden="true" /></Link>
+          <Link href="/settings" className="icon-button" aria-label={t('nav.settings')} title={t('nav.settings')}><Settings size={20} aria-hidden="true" /></Link>
         </div>
       </aside>
       <div className="main">
@@ -214,11 +256,12 @@ function SignedIn({ children }: { children: ReactNode }) {
           </div>
         </header>
         {notice ? <p className="notice" role="status">{notice}</p> : null}
-        <main id="main" tabIndex={-1}>{children}</main>
+        <News />
+        <main id="main" tabIndex={-1}>{page && !on(page) ? <div className="content"><Empty title={t('feature.off_title', { name: t(`feature.${page}`) })} body={t('feature.off_body')} /></div> : children}</main>
       </div>
       <Assistant path={path} />
       <nav className="tabbar" aria-label={t('nav.menu')}>
-        {TABS.map((tab) => (
+        {tabs.map((tab) => (
           <Link key={tab.href} href={tab.href} aria-current={path === tab.href ? 'page' : undefined}>
             <tab.icon size={22} aria-hidden="true" />{t(tab.label)}
             {tab.href === '/menu' ? <PendingCount /> : null}

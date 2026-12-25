@@ -3,7 +3,7 @@ import Constants from 'expo-constants';
 import { File, Paths } from 'expo-file-system';
 import { useState } from 'react';
 import { Image, Platform, Share, View } from 'react-native';
-import { authErrorKey, errorKey, formatMoment, type MessageKey, type Profile } from '@whsto/core';
+import { authErrorKey, errorKey, formatMoment, USERNAME, type MessageKey, type Profile } from '@whsto/core';
 import { uploadForm, useApi, useProfile, useRemove, useSend, useSessions, useUpdateProfile } from '@whsto/core/react';
 import { EmailField, LanguageChoice, PasswordField } from '@/components/auth';
 import { GitHubSection } from '@/components/github';
@@ -23,6 +23,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   const { p } = useUi();
   return <View style={{ gap: 14, paddingBottom: 22, borderBottomWidth: 1, borderBottomColor: p.line }}><Txt v="lead" w={600} accessibilityRole="header">{title}</Txt>{children}</View>;
 }
+
+type Flag = 'notifications_enabled' | 'memory_enabled' | 'notify_creations' | 'notify_account' | 'notify_news' | 'notify_promos';
 
 function Sections({ profile }: { profile: Profile }) {
   const { p, t, theme, setTheme, locale, join, mascot, setMascot, reactionSound, setReactionSound } = useUi();
@@ -52,7 +54,8 @@ function Sections({ profile }: { profile: Profile }) {
     await forgetDevice(api);
     await supabase().auth.signOut({ scope: 'local' });
   };
-  const toggled = (key: 'notifications_enabled' | 'memory_enabled') => (update.isPending ? (update.variables[key] ?? profile[key]) : profile[key]);
+  const [username, setUsername] = useState(profile.username ?? '');
+  const toggled = (key: Flag) => (update.isPending ? (update.variables[key] ?? profile[key]) : profile[key]);
   return (
     <>
       <Section title={t('settings.account')}>
@@ -64,6 +67,8 @@ function Sections({ profile }: { profile: Profile }) {
         </Row>
         <Input label={t('auth.name')} autoComplete="name" maxLength={80} value={name} onChangeText={setName} />
         {name.trim() !== profile.display_name ? <Btn title={t('common.save')} busy={update.isPending} onPress={() => update.mutate({ display_name: name }, { onSuccess: () => toast.ok(t('common.saved')), onError: toast.error })} /> : null}
+        <Input label={t('profile.username')} hint={t('profile.username_hint')} autoCapitalize="none" autoCorrect={false} maxLength={20} value={username} onChangeText={(x) => setUsername(x.toLowerCase())} />
+        {username !== (profile.username ?? '') ? <Btn title={t('common.save')} busy={update.isPending} disabled={username !== '' && !USERNAME.test(username)} onPress={() => update.mutate({ username: username || null }, { onSuccess: () => toast.ok(t('common.saved')), onError: toast.error })} /> : null}
         <View><Txt w={500}>{t('auth.email')}</Txt><Txt c="muted">{profile.email}</Txt></View>
         <Btn title={t('settings.email_change')} onPress={() => setSheet('email')} />
       </Section>
@@ -74,8 +79,15 @@ function Sections({ profile }: { profile: Profile }) {
         <Txt v="caption" c="muted">{t('mascot.show_hint')}</Txt>
         {mascot ? <Choice label={t('reaction.sound')} value={reactionSound} onChange={setReactionSound} options={REACTION_SOUNDS.map((value) => ({ value, label: t(`reaction.sound_${value}`) }))} /> : null}
       </Section>
-      <Section title={join(t('nav.reminders'), t('nav.memory'))}>
+      <Section title={t('notifications.kinds')}>
         <Toggle label={t('settings.notifications')} value={toggled('notifications_enabled')} onChange={(v) => update.mutate({ notifications_enabled: v }, { onError: toast.error })} />
+        <Toggle label={t('notifications.creations')} value={toggled('notify_creations')} onChange={(v) => update.mutate({ notify_creations: v }, { onError: toast.error })} />
+        <Toggle label={t('notifications.account')} value={toggled('notify_account')} onChange={(v) => update.mutate({ notify_account: v }, { onError: toast.error })} />
+        <Toggle label={t('notifications.news')} value={toggled('notify_news')} onChange={(v) => update.mutate({ notify_news: v }, { onError: toast.error })} />
+        <Toggle label={t('notifications.promos')} value={toggled('notify_promos')} onChange={(v) => update.mutate({ notify_promos: v }, { onError: toast.error })} />
+        <Txt v="caption" c="muted">{`${t('notifications.promos_hint')} ${t('notifications.always')}`}</Txt>
+      </Section>
+      <Section title={t('nav.memory')}>
         <Toggle label={t('memory.enable')} value={toggled('memory_enabled')} onChange={(v) => update.mutate({ memory_enabled: v }, { onError: toast.error })} />
       </Section>
       <GitHubSection wrap={Section} />

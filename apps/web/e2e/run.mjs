@@ -2,7 +2,7 @@
 // Usage: npm run build:web && npm run test:e2e [-- name-filter]
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { admin, API, at, createUser, loadPlaywright, mailedCode, makeOwner, PASSWORD, sql, startStack, supabaseEnv, WEB } from './stack.mjs';
+import { admin, API, at, createUser, loadPlaywright, mailedCode, makeOwner, PASSWORD, resetPlatform, sql, startStack, supabaseEnv, WEB } from './stack.mjs';
 
 const supabase = supabaseEnv();
 const { chromium } = loadPlaywright();
@@ -148,6 +148,185 @@ const tests = {
     await main.getByText('Paid. What you bought is ready.').waitFor({ timeout: 20_000 });
   },
 
+  async 'profile: a username, what notices to get, and everything in one place'({ page }) {
+    const email = await signedIn(page);
+    await page.goto(`${WEB}/settings`);
+    const name = `lina_${Date.now().toString(36)}`;
+    await page.getByLabel('Username').fill('Lina!');
+    assert.ok(await page.getByRole('button', { name: 'Save', exact: true }).last().isDisabled());
+    await page.getByLabel('Username').fill(name);
+    await page.getByRole('button', { name: 'Save', exact: true }).last().click();
+    await page.getByText('Saved', { exact: true }).waitFor();
+    const promos = page.getByRole('switch', { name: 'Offers and promotions' });
+    assert.equal(await promos.isChecked(), false);
+    await promos.click();
+    await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
+    await page.reload();
+    await page.waitForFunction(() => [...document.querySelectorAll('[role="switch"]')].some((x) => (x.checked ?? x.getAttribute('aria-checked') === 'true') && (x.closest('label')?.textContent ?? x.getAttribute('aria-label') ?? x.textContent).includes('Offers and promotions')));
+    await shot(page, 'settings-notices');
+    sql(`select public.move_credits(id, 50, 'grant', null, null, '') from auth.users where email = '${email}'`);
+    await page.goto(`${WEB}/profile`);
+    await page.getByText(`@${name}`).waitFor();
+    await page.getByText('What you made').waitFor();
+    await page.getByText('Not connected').waitFor();
+    await page.locator('.skeleton').first().waitFor({ state: 'detached' });
+    await shot(page, 'profile');
+    await page.getByRole('button', { name: /^Notifications/ }).first().click();
+    const panel = page.getByRole('dialog').last();
+    await panel.getByText('You received 50 credits').waitFor();
+    await shot(page, 'notices');
+    await panel.getByRole('link', { name: 'Open' }).first().click();
+    await page.waitForURL(at('plans'));
+    for (const [width, height] of [[390, 844], [820, 1100]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`${WEB}/profile`);
+      await page.getByText('What you made').waitFor();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `profile is wider than ${width}`);
+    }
+    await shot(page, 'profile-tablet');
+  },
+  async 'administration: every section, words, news, help, grants and switches'({ page }) {
+    const email = await signedIn(page);
+    makeOwner(email);
+    await page.goto(`${WEB}/settings`);
+    await page.getByRole('button', { name: 'Log out', exact: true }).click();
+    await login(page, email);
+    const other = await createUser(supabase, { name: 'Omar Said' });
+    const theirs = await (await browser.newContext({ locale: 'en-US' })).newPage();
+    await login(theirs, other);
+    const subject = `Sound stops ${Date.now()}`;
+    try {
+      // A person asks for help.
+      await theirs.goto(`${WEB}/help`);
+      await theirs.getByRole('button', { name: 'New request' }).click();
+      await theirs.getByLabel('Subject').fill(subject);
+      await theirs.getByLabel('Your message').fill('It stops after a second.');
+      await theirs.getByRole('button', { name: 'Send', exact: true }).click();
+      await theirs.getByRole('button', { name: subject }).waitFor();
+
+      await page.getByRole('link', { name: 'Administration' }).click();
+      const main = page.getByRole('main');
+      const nav = main.getByRole('navigation', { name: 'Sections' });
+      await nav.waitFor();
+      const names = await nav.getByRole('link').allInnerTexts();
+      assert.equal(names.length, 27);
+      for (const name of names) {
+        await nav.getByRole('link', { name, exact: true }).click();
+        await main.getByRole('heading', { name, exact: true, level: 2 }).first().waitFor();
+        await main.locator('.admin-body .skeleton').first().waitFor({ state: 'detached' });
+        assert.equal(await main.getByRole('alert').count(), 0, `${name} has an error`);
+        assert.ok((await main.locator('.admin-body').innerText()).length > name.length + 20, `${name} is empty`);
+        await shot(page, `admin-${name.toLowerCase().replaceAll(' ', '-')}`);
+      }
+      const tab = (name) => nav.getByRole('link', { name, exact: true }).click();
+      const dialog = page.getByRole('dialog').last();
+      const saved = async () => { await page.getByText('Saved', { exact: true }).first().waitFor(); await page.getByText('Saved', { exact: true }).first().waitFor({ state: 'detached' }); };
+
+      // A promotion reaches only those who agreed, after the sender sees how many that is.
+      sql(`update public.profiles set notify_promos = true where id = (select id from auth.users where email = '${other}')`);
+      const target = (await admin(supabase, 'GET', '/auth/v1/admin/users?per_page=1000')).users.find((u) => u.email === other);
+      await tab('Messages to people');
+      await main.getByRole('button', { name: 'New message' }).click();
+      await dialog.getByRole('combobox').nth(0).selectOption('promo');
+      await dialog.getByRole('combobox').nth(1).selectOption('selected');
+      await dialog.getByLabel('Account ids, one per line').fill(target.id);
+      for (const box of await dialog.getByRole('textbox', { name: /^Title/ }).all()) await box.fill('Half price this week');
+      await shot(page, 'admin-campaign');
+      await dialog.getByRole('button', { name: 'Send', exact: true }).click();
+      await page.getByText("People it will reach: 1. It can't be taken back.").waitFor();
+      await page.getByRole('dialog').last().getByRole('button', { name: 'Send', exact: true }).click();
+      await main.getByText('Reached 1').first().waitFor();
+      await theirs.goto(`${WEB}/home`);
+      await theirs.getByRole('button', { name: /^Notifications/ }).first().click();
+      await theirs.getByText('Half price this week').waitFor();
+
+      await tab('Support');
+      await main.getByRole('button', { name: subject }).click();
+      await dialog.getByLabel('Answer').fill('Please try again now.');
+      await dialog.getByRole('button', { name: 'Send answer' }).click();
+      await dialog.getByText('Please try again now.').waitFor();
+      await shot(page, 'admin-ticket');
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+      await theirs.goto(`${WEB}/help`);
+      await theirs.getByRole('button', { name: subject }).click();
+      await theirs.getByText('Please try again now.').waitFor();
+      await theirs.getByRole('button', { name: "It is solved" }).click();
+      await theirs.getByText('Closed').first().waitFor();
+
+      await tab('People');
+      await main.getByLabel('Search by email').fill(other);
+      await main.getByRole('button', { name: other }).click();
+      await dialog.getByRole('button', { name: /^Edit: Plan/ }).click();
+      await dialog.getByLabel('Days').fill('x');
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await dialog.getByText('Check this field.').waitFor();
+      await dialog.getByLabel('Days').fill('10');
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await dialog.getByText(/^Until /).waitFor();
+      await dialog.getByRole('button', { name: /^Edit: .*credits/i }).click();
+      await dialog.getByLabel('Credits').fill('40');
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await dialog.getByText(/40 credits/).waitFor();
+      await shot(page, 'admin-person');
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+
+      await tab('Website content');
+      await main.getByRole('button', { name: 'New announcement' }).click();
+      for (const l of ['Arabic', 'English', 'French']) await dialog.getByLabel(`Title (${l})`).fill(`News in ${l}`);
+      await shot(page, 'admin-form');
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await main.getByText('News in English').waitFor();
+      await main.getByLabel('Search the words').fill('auth.email');
+      await tab('Translations');
+      await main.getByLabel('Search the words').fill('nav.memory');
+      await main.getByRole('button', { name: 'Edit: Memory' }).click();
+      await dialog.getByLabel('English').fill('What I remember');
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await page.getByRole('link', { name: 'What I remember' }).first().waitFor();
+
+      await tab('AI chat');
+      await main.getByRole('switch', { name: 'Research' }).click();
+      await saved();
+      await tab('Watermark');
+      await main.getByLabel('Corner').selectOption({ label: 'Top left' });
+      await main.getByRole('button', { name: 'Save' }).click();
+      await saved();
+      await shot(page, 'admin-mark-moved');
+
+      await theirs.goto(`${WEB}/home`);
+      await theirs.getByText('News in English').waitFor();
+      await theirs.getByRole('link', { name: 'What I remember' }).first().waitFor();
+      assert.equal(await theirs.getByRole('link', { name: 'Search', exact: true }).count(), 0);
+      await shot(theirs, 'news');
+      await theirs.getByRole('button', { name: 'Hide this announcement' }).click();
+      await theirs.reload();
+      await theirs.getByRole('heading', { level: 1 }).waitFor();
+      assert.equal(await theirs.getByText('News in English').count(), 0);
+      await theirs.goto(`${WEB}/search`);
+      await theirs.getByText('Research is switched off for now').waitFor();
+
+      await tab('App settings');
+      await main.getByRole('switch', { name: 'Close the app for work' }).click();
+      await saved();
+      await theirs.reload();
+      await theirs.getByText('We are working on WHSTO AI').waitFor();
+      await shot(theirs, 'maintenance');
+      await page.reload();
+      await main.getByRole('switch', { name: 'Close the app for work' }).click();
+      await saved();
+      await page.setViewportSize({ width: 390, height: 844 });
+      for (const id of ['plans', 'analytics', 'logs', 'watermark', 'support', 'roles']) {
+        await page.goto(`${WEB}/admin?tab=${id}`);
+        await main.locator('.admin-block').first().waitFor();
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${id} is wider than a phone`);
+      }
+      await shot(page, 'admin-narrow');
+    } finally {
+      resetPlatform();
+      await theirs.context().close();
+    }
+  },
+
   async 'administration: roles, limits, models and trail, hidden from everybody else'({ page }) {
     const email = await signedIn(page);
     assert.equal(await page.getByRole('link', { name: 'Administration' }).count(), 0);
@@ -162,7 +341,7 @@ const tests = {
     await page.getByRole('link', { name: 'Administration' }).click();
     const main = page.getByRole('main');
     await main.getByText('Messages today').waitFor();
-    const tab = (name) => main.getByText(name, { exact: true }).first().click();
+    const tab = (name) => main.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name, exact: true }).click();
     await tab('People');
     await main.getByLabel('Search by email').fill(other);
     await main.getByRole('button', { name: other }).click();
@@ -184,7 +363,7 @@ const tests = {
     await dialog.getByRole('button', { name: 'Restore account' }).click();
     await dialog.getByRole('button', { name: 'Suspend account' }).waitFor();
     await dialog.getByRole('button', { name: 'Close' }).click();
-    await tab('Models');
+    await tab('AI models');
     await main.getByLabel('Search models').fill('gemini-3.8');
     await main.getByRole('button', { name: /gemini-3.8-flash/ }).click();
     await page.getByRole('dialog').getByLabel('Programming').check();
@@ -193,9 +372,9 @@ const tests = {
     await page.getByRole('dialog').getByLabel('Programming').uncheck();
     await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
-    await tab('Limits');
+    await tab('Limits and budget');
     await main.getByRole('switch', { name: 'Allow paid models' }).waitFor();
-    await tab('Trail');
+    await tab('Audit trail');
     for (const text of ['Changed a role', 'Suspended an account', 'Restored an account', 'Changed a limit', 'Changed a model']) await main.getByText(text).first().waitFor();
   },
 
@@ -755,11 +934,14 @@ async function fits(page, path) {
 }
 
 const filter = process.argv[2] ?? '';
-const queue = Object.entries(tests).filter(([name]) => name.includes(filter));
+const chosen = Object.entries(tests).filter(([name]) => name.includes(filter));
+// There is one owner, and an administrator's changes reach everybody, so these run by themselves at the end.
+const alone = chosen.filter(([name]) => name.startsWith('administration'));
+const together = chosen.filter((x) => !alone.includes(x));
 const stop = await startStack(supabase);
 const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 let failures = 0;
-async function worker() {
+async function worker(queue) {
   for (let next = queue.shift(); next; next = queue.shift()) {
     const [name, test] = next;
     const context = await browser.newContext({ viewport: DESKTOP, locale: 'en-US', reducedMotion: 'reduce', permissions: ['microphone'] });
@@ -781,7 +963,8 @@ async function worker() {
   }
 }
 try {
-  await Promise.all(Array.from({ length: 3 }, worker));
+  await Promise.all(Array.from({ length: 3 }, () => worker(together)));
+  await worker(alone);
 } finally {
   await browser.close();
   stop();

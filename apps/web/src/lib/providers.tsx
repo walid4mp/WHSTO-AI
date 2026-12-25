@@ -3,10 +3,10 @@ import type { Session } from '@supabase/supabase-js';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createApi } from '@whsto/core';
-import { ApiProvider, queryDefaults, resetCache } from '@whsto/core/react';
+import { ApiProvider, queryDefaults, resetCache, useAppInfo } from '@whsto/core/react';
 import { SetupNotice, Splash } from '@/components/brand';
 import { ToastProvider } from '@/components/ui';
-import { PreferencesProvider } from './preferences';
+import { PreferencesProvider, usePreferences } from './preferences';
 import { apiUrl, configured, supabase } from './supabase';
 
 /** undefined while the stored session is being read. */
@@ -23,6 +23,14 @@ export function Providers({ children }: { children: ReactNode }) {
       {configured ? <Connected>{children}</Connected> : <SetupNotice />}
     </PreferencesProvider>
   );
+}
+
+/** Puts the words an administrator changed in place of the built-in ones. */
+function Words() {
+  const { setTexts } = usePreferences();
+  const texts = useAppInfo().data?.texts;
+  useEffect(() => setTexts(texts), [texts, setTexts]);
+  return null;
 }
 
 function Connected({ children }: { children: ReactNode }) {
@@ -49,7 +57,7 @@ function Connected({ children }: { children: ReactNode }) {
     <QueryClientProvider client={queries}>
       <ApiProvider api={api}>
         <SessionContext value={session}>
-          <ToastProvider>{children}</ToastProvider>
+          <Words /><ToastProvider>{children}</ToastProvider>
         </SessionContext>
       </ApiProvider>
     </QueryClientProvider>

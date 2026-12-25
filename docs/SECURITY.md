@@ -29,8 +29,21 @@
 
 - Message text is not written to logs or analytics.
 - Memories are saved only when a user writes or approves one. Text that looks like a password, key or card number is refused when the assistant proposes it. This check is a safety net and cannot catch everything.
+- Promotions go only to people who switched them on in Settings. The database enforces it, so an administrator cannot override it. Security notices and answers from support cannot be switched off.
 - Users can export everything and delete the account, which also removes files.
-- Messages, files and voice are sent to the AI providers you connect. The privacy policy must name them. When phone push is set up, reminder titles pass through Expo, Google and Apple.
+- Messages, files and voice are sent to the AI providers you connect. The privacy policy must name them. When phone push is set up, the titles of reminders and notices pass through Expo, Google and Apple.
+
+### How long things are kept
+
+| What | Until |
+|---|---|
+| Chats, files, creations, memories, tasks | The person deletes them, or the account |
+| Unmarked originals | The creation is deleted |
+| Voice recordings sent to be written down | Not kept. They are in memory until the answer |
+| Notices, requests for help, plans, credits | The account is deleted. All are in the export |
+| Server faults | 30 days after they last happened. No words of anyone |
+| Cost of model calls | Kept, without whose they were once the account is gone |
+| Audit trail of administration | Kept, with account ids, so it stays complete |
 
 ## Known gaps
 
@@ -38,7 +51,7 @@
 2. The web session is in browser storage, as is usual with Supabase. The CSP is the defence against script theft.
 3. Rate limits are per API instance.
 4. No independent penetration test has been done.
-5. `npm audit` reports 8 advisories in production dependencies (6 moderate, 2 high), with no compatible fix available. All come through `react-native-svg` and Expo's build tools. The affected code parses CSS selectors or file patterns, and the app gives it only its own drawings and files.
+5. `npm audit` reports 10 advisories in production dependencies (6 moderate, 4 high), with no compatible fix available. All come through `react-native-svg` and Expo's build tools. The affected code parses CSS selectors or file patterns, and the app gives it only its own drawings and files.
 6. A changed role or suspension can take up to 30 seconds to reach another API instance, because verified tokens are cached.
 7. A deleted picture may stay reachable for up to an hour through a link already given out, from the storage service's cache.
 8. A search query is written by the model, so words from a file or page can reach the search provider.

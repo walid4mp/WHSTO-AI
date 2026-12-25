@@ -2,26 +2,17 @@ import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { MAX_IMAGE_BYTES, profileUpdateSchema, readCharacter, type Profile } from '@whsto/core';
+import { MAX_IMAGE_BYTES, profileUpdateSchema, readCharacter, type Profile, type Summary } from '@whsto/core';
 import { forgetUser } from '../auth.ts';
 import { strictRateLimit, type User } from '../context.ts';
-import { ok, type Db } from '../db.ts';
+import { ok } from '../db.ts';
 import { AppError, notFound } from '../errors.ts';
 import { detectFile } from '../files/detect.ts';
 import { MEDIA_COLUMNS } from '../media/jobs.ts';
 
-const COLUMNS = 'id, display_name, avatar_path, locale, theme, timezone, memory_enabled, notifications_enabled, character';
+const COLUMNS = 'id, display_name, avatar_path, locale, theme, timezone, memory_enabled, notifications_enabled, username, notify_creations, notify_account, notify_news, notify_promos, character';
 const EXPORTED = ['profiles', 'conversations', 'messages', 'attachments', 'memories', 'tasks', 'reminders',
-  'documents', 'action_proposals', 'action_logs', 'usage_records', 'media'];
-
-async function removeFolder(db: Db, bucket: string, folder: string) {
-  for (;;) {
-    const files = ok(await db.storage.from(bucket).list(folder, { limit: 100 }) as { data: { name: string }[]; error: null });
-    if (!files.length) return;
-    const { error } = await db.storage.from(bucket).remove(files.map((f) => `${folder}/${f.name}`));
-    if (error) throw error;
-  }
-}
+  'documents', 'action_proposals', 'action_logs', 'usage_records', 'media', 'notifications'];
 
 export async function accountRoutes(app: FastifyInstance) {
   const { admin, config } = app.services;
@@ -39,7 +30,23 @@ export async function accountRoutes(app: FastifyInstance) {
     const changes = profileUpdateSchema.parse(body);
     if (!Object.keys(changes).length) throw new AppError(400, 'validation');
     if (changes.character && (await app.services.settings.get()).wardrobe_off.includes(changes.character.outfit)) throw new AppError(409, 'outfit_off');
-    return present(user, ok(await user.db.from('profiles').update(changes).eq('id', user.id).select(COLUMNS).single()));
+    const saved = await user.db.from('profiles').update(changes).eq('id', user.id).select(COLUMNS).single();
+    // Names the app keeps for itself look the same as names somebody else has.
+    if (changes.username && (saved.error?.code === '23505' || saved.error?.code === '23514')) throw new AppError(409, 'username_taken');
+    return present(user, ok(saved));
+  });
+
+  app.get('/me/summary', async ({ user }): Promise<Summary> => {
+    const count = async (table: string, kind?: string) => {
+      const all = user.db.from(table).select('id', { count: 'exact', head: true });
+      return (await (kind ? all.eq('kind', kind).eq('status', 'ready') : all).throwOnError()).count ?? 0;
+    };
+    const [images, videos, sounds, files, chats, storage, account, github] = await Promise.all([
+      count('media', 'image'), count('media', 'video'), count('media', 'audio'), count('attachments'), count('conversations'),
+      admin.rpc('storage_used', { p_user: user.id }), admin.from('profiles').select('created_at').eq('id', user.id).single(),
+      admin.from('github_connections').select('login').eq('user_id', user.id).maybeSingle().throwOnError(),
+    ]);
+    return { joined_at: (ok(account) as { created_at: string }).created_at, images, videos, sounds, files, chats, storage_used: Number(ok(storage)), github: (github.data as { login: string } | null)?.login ?? null };
   });
 
   async function setAvatar(user: User, path: string | null) {
@@ -80,8 +87,13 @@ export async function accountRoutes(app: FastifyInstance) {
         if (page.length < 1000) return [table, rows] as const;
       }
     }));
+    // No client can read these, so the server does, for this person only.
+    const kept = await Promise.all((Object.entries({
+      support_tickets: 'id, topic, subject, status, created_at, support_messages(staff, body, created_at)', subscriptions: 'plan_id, source, starts_at, ends_at, ended_at, created_at',
+      credit_entries: 'amount, balance, reason, kind, created_at', payments: 'provider, plan_id, amount, currency, status, created_at',
+    })).map(async ([table, columns]) => [table, ok(await admin.from(table).select(columns).eq('user_id', user.id).order('created_at').limit(1000))] as const));
     return reply.header('content-disposition', 'attachment; filename="whsto-ai-data.json"')
-      .send({ exported_at: new Date().toISOString(), email: user.email, ...Object.fromEntries(tables) });
+      .send({ exported_at: new Date().toISOString(), email: user.email, ...Object.fromEntries([...tables, ...kept]) });
   });
 
   // Asks for the password again, so an unlocked device is not enough to destroy an account.
@@ -95,7 +107,7 @@ export async function accountRoutes(app: FastifyInstance) {
       if (!others.length) throw new AppError(409, 'last_owner');
     }
     // Files first: database rows cascade with the account, stored objects do not.
-    for (const bucket of ['attachments', 'avatars', 'media', 'originals']) await removeFolder(admin, bucket, user.id);
+    for (const area of ['attachments', 'avatars', 'media', 'originals'] as const) await app.services.storage.clear(area, user.id);
     const removed = await admin.auth.admin.deleteUser(user.id);
     if (removed.error) throw removed.error;
     forgetUser(user.id);

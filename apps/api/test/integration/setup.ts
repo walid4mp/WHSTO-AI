@@ -26,8 +26,11 @@ export const anon = () => createClient(config.SUPABASE_URL, config.SUPABASE_PUBL
 export type BlobPart = NonNullable<ConstructorParameters<typeof Blob>[0]>[number];
 export const PASSWORD = 'correct-horse-1';
 
-export async function startApi(adapter: ProviderAdapter = createMock(), overrides: Omit<NonNullable<Parameters<typeof buildApp>[1]>, 'adapters'> = {}) {
-  const app = await buildApp(config, { ...overrides, adapters: new Map([[adapter.id, adapter]]) });
+/** The local stack speaks the same S3 protocol as R2, so it stands in for it. */
+export const r2 = (bucket: string) => ({ R2_BUCKET: bucket, R2_ENDPOINT: keys.STORAGE_S3_URL!, R2_REGION: keys.S3_PROTOCOL_REGION!, R2_ACCESS_KEY_ID: keys.S3_PROTOCOL_ACCESS_KEY_ID!, R2_SECRET_ACCESS_KEY: keys.S3_PROTOCOL_ACCESS_KEY_SECRET! });
+
+export async function startApi(adapter: ProviderAdapter = createMock(), { env, ...overrides }: Omit<NonNullable<Parameters<typeof buildApp>[1]>, 'adapters'> & { env?: Partial<typeof config> } = {}) {
+  const app = await buildApp({ ...config, ...env }, { ...overrides, adapters: new Map([[adapter.id, adapter]]) });
   const url = await app.listen({ host: '127.0.0.1', port: 0 });
   return { app, url };
 }

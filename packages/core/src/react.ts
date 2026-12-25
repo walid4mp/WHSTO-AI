@@ -5,13 +5,15 @@ import {
 import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Api } from './api.ts';
 import type {
-  AdminModels, AdminOverview, AdminSettings, AdminUser, AdminUserDetail, AuditEntry, Mode, ModelTest, ModelUpdate, Role,
+  AdminModels, AdminOverview, AdminSettings, AdminUser, AdminUserDetail, AuditEntry, Mode, ModelTest, ModelUpdate, Role, SettingChange,
 } from './admin.ts';
 import { ApiError } from './api.ts';
 import { MAX_CLIPS, type AudioRequest, type AudioTool, type CharacterMove, type ImageRequest, type ImageStyle, type ImageTool, type Media, type Ratio, type VideoRatio, type VideoRequest, type VideoTool, type Voice } from './media.ts';
 import { uuid } from './format.ts';
 import { estimate, type AdminBilling, type AdminPayment, type Billing, type CreditEntry, type OfferInput, type Payment, type Plan, type Purchase, type Quote, type Redeemed } from './billing.ts';
-import { characterOrder, readCharacter, type CharacterSettings, type FamilyId, type FamilyLine } from './character.ts';
+import type { AdminTicket, Analytics, Announcement, AnnouncementInput, AppInfo, Faults, Feature, MarkLook, SecurityReport, StorageReport, TextOverride, Ticket, TicketDetail, Topic } from './platform.ts';
+import type { Campaign, CampaignInput, Summary } from './notices.ts';
+import { characterOrder, DEFAULT_CHARACTER, readCharacter, type CharacterSettings, type FamilyId, type FamilyLine } from './character.ts';
 import { reactionInAnswer, reactionsIn, type ReactionId } from './reactions.ts';
 import type {
   ActionLog, ActionProposal, AppNotification, Attachment, Capabilities, Conversation, Doc, Doubt, GitHubCode, GitHubStatus, Locale, Memory, Message,
@@ -213,8 +215,25 @@ export function useEstimate({ kind, amount }: Cost) {
 export const useAdminOverview = read<AdminOverview>('admin-overview', '/v1/admin/overview', { refetchInterval: 60_000 });
 export const useAdminModels = read<AdminModels>('admin-models', '/v1/admin/models');
 export const useAdminSettings = read<AdminSettings>('admin-settings', '/v1/admin/settings');
-export const useAdminBilling = read<AdminBilling>('admin-billing', '/v1/admin/billing');
+export function useAdminBilling(enabled = true) {
+  const api = useApi();
+  return useQuery({ queryKey: ['admin-billing'], queryFn: ({ signal }) => api.get<AdminBilling>('/v1/admin/billing', signal), enabled });
+}
 export const useAdminPayments = () => usePaged<AdminPayment>(['admin-payments'], '/v1/admin/payments');
+export const useAdminAnnouncements = read<Announcement[]>('admin-announcements', '/v1/admin/announcements');
+export const useAdminTexts = read<TextOverride[]>('admin-texts', '/v1/admin/texts');
+export const useAdminStorage = read<StorageReport>('admin-storage', '/v1/admin/storage');
+export const useAdminFaults = read<Faults>('admin-faults', '/v1/admin/faults', { refetchInterval: 60_000 });
+export const useAdminSecurity = read<SecurityReport>('admin-security', '/v1/admin/security');
+export function useAdminAnalytics(days: number) {
+  const api = useApi();
+  return useQuery({ queryKey: ['admin-analytics', days], queryFn: ({ signal }) => api.get<Analytics>(`/v1/admin/analytics?days=${days}`, signal), placeholderData: keepPreviousData });
+}
+export const useAdminTickets = (status: Ticket['status']) => usePaged<AdminTicket>(['admin-support', status], `/v1/admin/support?status=${status}`);
+export function useMarkPreview(look: MarkLook) {
+  const api = useApi();
+  return useQuery({ queryKey: ['admin-mark', look], queryFn: () => api.post<{ url: string }>('/v1/admin/watermark/preview', look), placeholderData: keepPreviousData, staleTime: Infinity });
+}
 export const useAudit = () => usePaged<AuditEntry>(['admin-audit'], '/v1/admin/audit');
 export const useAdminUsers = (search: string, role: Role | null) => {
   const query = new URLSearchParams({ ...(search ? { q: search } : {}), ...(role ? { role } : {}) }).toString();
@@ -261,8 +280,46 @@ export const useChangeModel = () => useAdminSend((api, { id, ...body }: { id: nu
 export const useChangeProvider = () => useAdminSend((api, v: { id: string; enabled: boolean }) => api.patch<AdminModels>(`/v1/admin/providers/${v.id}`, { enabled: v.enabled }), () => ['admin-models']);
 export const useDiscoverModels = () => useAdminSend((api, id: string) => api.post<AdminModels & { added: number }>(`/v1/admin/providers/${id}/models`), () => ['admin-models']);
 export const useTestModel = () => useSend((api, id: number) => api.post<ModelTest>(`/v1/admin/models/${id}/test`), ['admin-models', 'admin-overview']);
-export const useChangeSetting = () => useAdminSend((api, v: { key: 'daily_budget_usd'; value: number } | { key: 'paid_models' | 'payments_enabled'; value: boolean }) =>
-  api.post<AdminSettings>('/v1/admin/settings', v), () => ['admin-settings'], ['admin-overview', 'admin-billing', 'billing']);
+export const useChangeSetting = () => useAdminSend((api, v: SettingChange) =>
+  api.post<AdminSettings>('/v1/admin/settings', v), () => ['admin-settings'], ['admin-overview', 'admin-billing', 'billing', 'app', 'capabilities']);
+export const useChangeText = () => useAdminSend((api, v: { key: string; locale: Locale; text: string | null }) => api.post<TextOverride[]>('/v1/admin/texts', v), () => ['admin-texts'], ['app']);
+export const useSaveAnnouncement = () => useAdminSend((api, { id, ...body }: { id: string | null } & AnnouncementInput) =>
+  api.post<Announcement[]>(`/v1/admin/announcements${id ? `/${id}` : ''}`, body), () => ['admin-announcements'], ['app']);
+export const useRemoveAnnouncement = () => useAdminSend((api, id: string) => api.del<Announcement[]>(`/v1/admin/announcements/${id}`), () => ['admin-announcements'], ['app']);
+
+// ───────── The app itself, and help ─────────
+export const useAppInfo = read<AppInfo>('app', '/v1/app', { refetchInterval: 5 * 60_000 });
+/** Whether a feature is on. Everything is until an administrator says otherwise. */
+export function useFeature() {
+  const features = useAppInfo().data?.features;
+  return (feature: Feature) => features?.[feature] !== false;
+}
+export const useSummary = read<Summary>('summary', '/v1/me/summary');
+export const useAdminCampaigns = read<Campaign[]>('admin-campaigns', '/v1/admin/campaigns');
+export const useSendCampaign = () => useAdminSend((api, body: CampaignInput) => api.post<Campaign[]>('/v1/admin/campaigns', body), () => ['admin-campaigns']);
+export function useCampaignReach() {
+  const api = useApi();
+  return (body: CampaignInput) => api.post<{ people: number }>('/v1/admin/campaigns/reach', body);
+}
+export const useTickets = () => usePaged<Ticket>(['support'], '/v1/support');
+/** One conversation with the people who help. Staff read it from the other side. */
+export function useTicket(id: string, staff = false) {
+  const api = useApi();
+  const client = useQueryClient();
+  const path = `/v1/${staff ? 'admin/' : ''}support/${id}`;
+  const key = [staff ? 'admin-ticket' : 'ticket', id];
+  const query = useQuery({ queryKey: key, queryFn: ({ signal }) => api.get<TicketDetail>(path, signal), refetchInterval: 30_000 });
+  const send = useMutation({
+    mutationFn: ({ body, close }: { body: string | null; close?: boolean }) => (staff ? api.post<TicketDetail>(path, { body, close: !!close })
+      : close ? api.post<TicketDetail>(`${path}/close`) : api.post<TicketDetail>(`${path}/messages`, { body })),
+    onSuccess: (data) => {
+      client.setQueryData(key, data);
+      for (const k of ['support', 'admin-support']) void client.invalidateQueries({ queryKey: [k] });
+    },
+  });
+  return { query, send };
+}
+export const useAskHelp = () => useSend((api, v: { topic: Topic; subject: string; body: string }) => api.post<TicketDetail>('/v1/support', v), ['support']);
 export const useChangeLimit = () => useAdminSend((api, v: { kind: UsageKind; daily: number; monthly: number }) => api.post<AdminSettings>('/v1/admin/limits', v), () => ['admin-settings'], ['usage']);
 
 // ───────── Writes ─────────
@@ -314,7 +371,10 @@ export function useUpdateProfile() {
 export function useCharacter() {
   const { data: profile } = useProfile();
   const update = useUpdateProfile();
-  const settings = readCharacter(update.isPending && update.variables.character ? update.variables.character : profile?.character);
+  const off = useAppInfo().data?.wardrobe_off;
+  const saved = readCharacter(update.isPending && update.variables.character ? update.variables.character : profile?.character);
+  // An outfit that was taken out of the wardrobe is not worn until it is back.
+  const settings = off?.includes(saved.outfit) ? { ...saved, outfit: DEFAULT_CHARACTER.outfit } : saved;
   return { settings, ready: !!profile, change: (part: Partial<CharacterSettings>, onError?: (e: unknown) => void) => update.mutate({ character: { ...settings, ...part } }, { onError }) };
 }
 const useFamilyTalk = () => useSend((api, body: { topic: string; children: number; locale: Locale }) => api.post<{ lines: FamilyLine[] }>('/v1/character/family-talk', body), ['usage']);

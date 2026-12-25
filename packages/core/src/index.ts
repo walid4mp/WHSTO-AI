@@ -11,3 +11,4 @@ export * from './character.ts';
 export * from './code.ts';
 export * from './billing.ts';
 export * from './platform.ts';
+export * from './notices.ts';

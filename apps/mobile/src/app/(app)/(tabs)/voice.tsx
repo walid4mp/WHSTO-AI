@@ -10,11 +10,12 @@ import { messageError } from '@/components/message';
 import { useReactionSound } from '@/components/reactions';
 import { Btn, Empty, Row, Screen, Surface, Txt } from '@/components/ui';
 import { MicrophoneDenied, transcribe, useRecorder, useSpeaker } from '@/lib/audio';
+import { gated } from '@/components/platform';
 import { timezone, useUi } from '@/lib/preferences';
 
 const LOOPS = { idle: 'idle', listening: 'listen', processing: 'think', speaking: 'speak' } as const;
 
-export default function Voice() {
+function Voice() {
   const { t, locale } = useUi();
   const { data: can } = useCapabilities();
   const api = useApi();
@@ -98,3 +99,5 @@ export default function Voice() {
     </Screen>
   );
 }
+
+export default gated('voice', Voice);

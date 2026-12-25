@@ -61,6 +61,9 @@ Errors look like `{ "error": { "code": "usage_limit", "details": {} } }`. Codes 
 | `POST /billing/subscriptions/:id/end` | End one's own plan |
 | `POST /billing/quote`, `POST /billing/checkout` | The price of a plan or pack; an order and the provider's page |
 | `GET /billing/payments`, `POST /billing/payments/:id/check` | Payments; ask the provider again about one |
+| `GET /me/summary` | Counts of what the person made, storage used, connected accounts |
+| `GET /app` | What is switched on, news, maintenance and changed words. No session |
+| `GET, POST /support`, `GET /support/:id`, `POST /support/:id/messages`, `…/close` | Requests for help, at most five open |
 | `POST /payments/:provider` | The provider's signed message. No session |
 
 `POST /chat` also takes `mode`: `balanced`, `fast`, `smart`, `research`, `creative` or `coding`. The model gets reading tools only when there is something to read: `read_page` for addresses the user wrote or a search found, `ask_table` for attached CSV and Excel files, and `github_*` for repositories whose address the user wrote.
@@ -81,6 +84,12 @@ Each needs a role (`NEEDS` in `packages/core/src/admin.ts`). The database checks
 | `POST /admin/users/:id/plan`, `…/credits`, `…/end` | Give a plan or credits, take credits, end a plan. Not to oneself, except the owner | admin |
 | `GET /admin/billing`, `POST /admin/plans/:id`, `/admin/packs`, `/admin/credit-prices`, `/admin/offers`, `PATCH /admin/offers/:id` | Plans, packs, prices and offers | super_admin |
 | `GET /admin/payments`, `POST /admin/payments/:id/refund` | Payments; record a refund | super_admin |
+| `GET /admin/support`, `GET, POST /admin/support/:id` | Requests for help; answer or close | support |
+| `GET /admin/analytics?days=` | Counts of use, never anyone's words or pictures | support |
+| `GET /admin/storage`, `/admin/faults`, `/admin/security` | Space, server faults, state of protection | admin |
+| `GET, POST /admin/texts`, `/admin/announcements`, `POST, DELETE /admin/announcements/:id` | Words of the app; news bar | admin |
+| `GET, POST /admin/campaigns`, `POST /admin/campaigns/reach` | Messages to chosen people, and how many they would reach | admin |
+| `POST /admin/watermark/preview` | The mark as it would be drawn | super_admin |
 | `POST /admin/users/:id/role`, `PATCH /admin/providers/:id`, `POST /admin/settings` | Roles, providers, budget | super_admin |
 
 A multipart upload may send a text field `name` before the file. It replaces the file name, for clients that cannot send one in the header.
@@ -107,4 +116,4 @@ The complete union is `StreamEvent` in `types.ts`. Closing the connection stops 
 
 ## Limits
 
-600 requests a minute per address; 20 a minute per user on AI routes; 5 in 5 minutes on export and account deletion.
+600 requests a minute per signed-in person, and per address for everybody else; 20 a minute per user on AI routes; 5 in 5 minutes on export and account deletion.

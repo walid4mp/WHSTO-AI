@@ -1,9 +1,9 @@
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import type { Api, Reminder } from '@whsto/core';
 import { useApi, useReminders } from '@whsto/core/react';
 
@@ -91,7 +91,12 @@ export function useReminderDelivery(enabled: boolean | undefined, channelName: s
   }, [reminders, enabled, granted]);
   useEffect(() => {
     if (Platform.OS === 'web') return;
-    const tapped = Notifications.addNotificationResponseReceivedListener(() => router.push('/reminders'));
+    const tapped = Notifications.addNotificationResponseReceivedListener(({ notification }) => {
+      const url = notification.request.content.data?.url;
+      if (typeof url !== 'string') router.push('/notifications');
+      else if (url.startsWith('/')) router.push(url as Href);
+      else if (url.startsWith('https://')) void Linking.openURL(url);
+    });
     return () => tapped.remove();
   }, []);
 }

@@ -28,7 +28,7 @@ const AD_WORDS = {
 const adWordsSchema = z.object({ headline: z.string(), captions: z.array(z.string()), call: z.string() });
 
 export async function mediaRoutes(app: FastifyInstance) {
-  const { admin, ai } = app.services;
+  const { admin, ai, storage } = app.services;
   const { begin, giveUpOnStale } = createJobs(app);
 
   // Links are reused while they last, so a list that refreshes does not download every picture again.
@@ -38,9 +38,7 @@ export async function mediaRoutes(app: FastifyInstance) {
     const wanted = rows.flatMap((r) => [r.path, r.poster_path]).filter((p): p is string => !!p && (links.get(p)?.until ?? 0) < now);
     if (wanted.length) {
       if (links.size > 5000) links.clear();
-      const { data, error } = await admin.storage.from('media').createSignedUrls(wanted, LINK_SECONDS);
-      if (error) throw error;
-      for (const d of data) if (d.path && d.signedUrl) links.set(d.path, { url: d.signedUrl, until: now + LINK_SECONDS * 500 });
+      for (const [path, url] of await storage.links('media', wanted, LINK_SECONDS)) links.set(path, { url, until: now + LINK_SECONDS * 500 });
     }
     const link = (path: string | null) => (path ? links.get(path)?.url ?? null : null);
     return rows.map(({ path, poster_path, ...row }) => ({ ...row, url: link(path), poster: link(poster_path) }));
@@ -48,21 +46,16 @@ export async function mediaRoutes(app: FastifyInstance) {
   /** Paths are not readable by users, so this uses the service key; every query names the owner. */
   const mine = (user: User) => admin.from('media').select(`${MEDIA_COLUMNS}, path, poster_path`).eq('user_id', user.id);
   const one = async (user: User, id: string) => ok(await mine(user).eq('id', id).single()) as unknown as Stored;
-  const download = async (bucket: string, path: string) => {
-    const { data, error } = await admin.storage.from(bucket).download(path);
-    if (error) throw error;
-    return Buffer.from(await data.arrayBuffer());
-  };
 
   /** Checks now that the person may use this, and reads it when the work gets to it. */
   async function open(db: Db, user: User, source: { from: 'media' | 'file'; id: string }, kinds: Media['kind'][] = ['image']) {
     if (source.from === 'media') {
       // From the unmarked original, so marks do not pile up. The result gets its own.
       const row = ok(await admin.from('media').select('kind, tool, seconds, path, original_path').eq('id', source.id).eq('user_id', user.id).in('kind', kinds).eq('status', 'ready').single());
-      return { kind: row.kind as Media['kind'], seconds: Number(row.seconds ?? 0), tool: row.tool as string, read: () => (row.original_path ? download('originals', row.original_path as string) : download('media', row.path as string)) };
+      return { kind: row.kind as Media['kind'], seconds: Number(row.seconds ?? 0), tool: row.tool as string, read: () => (row.original_path ? storage.get('originals', row.original_path as string) : storage.get('media', row.path as string)) };
     }
     const { storage_path } = ok(await db.from('attachments').select('storage_path').eq('id', source.id).eq('kind', 'image').single());
-    return { kind: 'image' as const, tool: 'file', seconds: 0, read: () => download('attachments', storage_path as string) };
+    return { kind: 'image' as const, tool: 'file', seconds: 0, read: () => storage.get('attachments', storage_path as string) };
   }
 
   async function toEnglish(prompt: string, ctx: CallContext): Promise<string> {
@@ -228,17 +221,15 @@ export async function mediaRoutes(app: FastifyInstance) {
     const { purpose } = z.object({ purpose: z.enum(['download', 'share']) }).parse(request.query);
     const { path, mime, id } = await one(request.user, params.parse(request.params).id);
     if (!path) throw new AppError(409, 'media_not_ready');
-    const { data, error } = await admin.storage.from('media').createSignedUrl(path, purpose === 'share' ? 7 * 86_400 : 300,
-      purpose === 'download' ? { download: `whsto-ai-${id.slice(0, 8)}.${path.split('.').at(-1)}` } : {});
-    if (error) throw error;
-    return { url: data.signedUrl, mime };
+    const url = await storage.link('media', path, purpose === 'share' ? 7 * 86_400 : 300, purpose === 'download' ? `whsto-ai-${id.slice(0, 8)}.${path.split('.').at(-1)}` : undefined);
+    return { url, mime };
   });
 
   app.delete('/media/:id', async (request, reply) => {
     const { id } = params.parse(request.params);
     const removed = ok(await admin.from('media').delete().eq('id', id).eq('user_id', request.user.id).select('path, original_path, poster_path').single());
     for (const [bucket, path] of [['media', removed.path], ['media', removed.poster_path], ['originals', removed.original_path]] as const) {
-      if (path) await admin.storage.from(bucket).remove([path as string]);
+      if (path) await storage.remove(bucket, [path as string]);
     }
     return reply.status(204).send();
   });

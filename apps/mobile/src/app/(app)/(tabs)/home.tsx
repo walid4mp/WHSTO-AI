@@ -6,6 +6,7 @@ import { DayArc } from '@/components/arc';
 import { Wordmark } from '@/components/brand';
 import { Composer } from '@/components/composer';
 import { Bell, CalendarDays, FileText, Globe, GraduationCap, Image, Mail, Plus, Target } from '@/components/icons';
+import { News } from '@/components/platform';
 import { TaskList } from '@/components/tasks';
 import { Btn, Chip, Count, Forward, IconBtn, Item, LinkText, Meter, QueryView, Row, Screen, Skeleton, Surface, Txt, useToast } from '@/components/ui';
 import { setPendingChat } from '@/lib/pending-chat';
@@ -55,6 +56,7 @@ export default function Home() {
         </View>
         <IconBtn label={t('nav.new_chat')} icon={Plus} onPress={() => router.push('/chat')} />
       </View>
+      <News />
       <DayArc tasks={tasks.data ?? []} reminders={reminders.data ?? []} />
       <Txt v="display" accessibilityRole="header">{name ? join(greeting, name) : greeting}</Txt>
       <Composer large placeholder={t('home.placeholder')} onSend={start} />

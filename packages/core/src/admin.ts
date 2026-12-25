@@ -40,6 +40,7 @@ export const settingSchema = z.discriminatedUnion('key', [
   z.strictObject({ key: z.literal('paid_models'), value: z.boolean() }),
   z.strictObject({ key: z.literal('payments_enabled'), value: z.boolean() }),
 ]);
+export type SettingChange = z.input<typeof settingSchema>;
 const usd = z.number().min(0).max(100_000);
 const words = (max: number) => z.string().trim().max(max).nullable();
 export const modelUpdateSchema = z.strictObject({

@@ -27,6 +27,12 @@ const schema = z.object({
   /** Both are needed for Workers AI pictures. */
   CLOUDFLARE_API_TOKEN: optional,
   CLOUDFLARE_ACCOUNT_ID: optional,
+  /** Cloudflare R2 for files. The bucket and both keys are needed, with CLOUDFLARE_ACCOUNT_ID or R2_ENDPOINT. Without them files stay in Supabase Storage. */
+  R2_BUCKET: optional,
+  R2_ACCESS_KEY_ID: optional,
+  R2_SECRET_ACCESS_KEY: optional,
+  R2_ENDPOINT: optional,
+  R2_REGION: z.string().default('auto'),
   /** Client ID of a GitHub App with device flow. Lets people connect their own account to read private repositories. */
   GITHUB_APP_CLIENT_ID: optional,
   /** Where the website is, with its path. People come back there after paying. */

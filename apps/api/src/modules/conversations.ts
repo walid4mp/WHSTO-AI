@@ -60,8 +60,6 @@ export async function extractTasks(app: FastifyInstance, ctx: CallContext, text:
 }
 
 export async function conversationRoutes(app: FastifyInstance) {
-  const { admin } = app.services;
-
   app.get('/conversations', async ({ user, query }) => {
     const input = z.object({ q: z.string().trim().max(200).optional(), before }).parse(query);
     if (input.q) return { items: ok(await user.db.rpc('search_conversations', { p_query: input.q })), next: null };
@@ -74,7 +72,7 @@ export async function conversationRoutes(app: FastifyInstance) {
     const { db } = request.user;
     const conversation = ok(await db.from('conversations').select('id, title, created_at, updated_at').eq('id', id).single());
     const result = await page<Message>(db.from('messages').select(MESSAGE_COLUMNS).eq('conversation_id', id), 'created_at', 40, input.before);
-    return { conversation, items: await withRelations(db, result.items, admin), next: result.next };
+    return { conversation, items: await withRelations(db, result.items, app.services.storage), next: result.next };
   });
 
   app.patch('/conversations/:id', async (request) => {

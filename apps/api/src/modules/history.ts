@@ -4,6 +4,7 @@ import type { ChatMessage, Part } from '../ai/types.ts';
 import type { CallContext } from '../ai/router.ts';
 import type { Services } from '../context.ts';
 import { ok, type Db } from '../db.ts';
+import type { Storage } from '../storage.ts';
 import { selectPassages } from '../files/passages.ts';
 import { PROPOSAL_COLUMNS } from './action-tools.ts';
 
@@ -18,7 +19,7 @@ const MAX_PDF_BYTES = 10 * 1024 * 1024;
 const STALE_MS = 10 * 60_000;
 
 /** Adds files and proposals to message rows. `db` is the user's client, so RLS applies. */
-export async function withRelations(db: Db, rows: Message[], signUrls?: Db): Promise<Message[]> {
+export async function withRelations(db: Db, rows: Message[], storage?: Storage): Promise<Message[]> {
   const ids = rows.map((m) => m.id);
   if (!ids.length) return [];
   const [links, actions] = await Promise.all([
@@ -26,12 +27,8 @@ export async function withRelations(db: Db, rows: Message[], signUrls?: Db): Pro
     db.from('action_proposals').select(PROPOSAL_COLUMNS).in('message_id', ids).order('created_at'),
   ]);
   const linked = ok(links) as unknown as { message_id: string; attachments: Attachment & { storage_path: string } }[];
-  const urls = new Map<string, string>();
   const images = linked.filter((l) => l.attachments.kind === 'image').map((l) => l.attachments.storage_path);
-  if (signUrls && images.length) {
-    const signed = ok(await signUrls.storage.from('attachments').createSignedUrls(images, 3600) as { data: { path: string; signedUrl: string }[]; error: null });
-    for (const s of signed) urls.set(s.path, s.signedUrl);
-  }
+  const urls = storage && images.length ? await storage.links('attachments', images, 3600) : new Map<string, string>();
   const now = Date.now();
   return rows.map((m) => ({
     ...m,
@@ -46,7 +43,7 @@ const escapeAttribute = (value: string) => value.replace(/["<>&]/g, ' ');
 
 /** Rebuilds the conversation for the model, within size limits. */
 export async function buildHistory(services: Services, db: Db, conversationId: string, timezone: string, ctx: CallContext): Promise<ChatMessage[]> {
-  const { admin, ai } = services;
+  const { ai, storage } = services;
   const recent = ok(await db.from('messages').select(MESSAGE_COLUMNS).eq('conversation_id', conversationId)
     .neq('status', 'streaming').order('created_at', { ascending: false }).limit(MAX_MESSAGES)) as Message[];
   const kept: Message[] = [];
@@ -81,11 +78,7 @@ export async function buildHistory(services: Services, db: Db, conversationId: s
     const row = rows.find((r) => r.id === file.id);
     if (!row) continue;
     const label = `<file name="${escapeAttribute(file.name)}">`;
-    const download = async () => {
-      const { data, error } = await admin.storage.from('attachments').download(row.storage_path);
-      if (error) throw error;
-      return Buffer.from(await data.arrayBuffer());
-    };
+    const download = () => storage.get('attachments', row.storage_path as string);
     if (file.kind === 'image') {
       if (!canSee || ++images > MAX_IMAGES) parts.set(file.id, { type: 'text', text: `${label}An image that is not shown to you.</file>` });
       else parts.set(file.id, { type: 'image', mime: file.mime, data: await download() });

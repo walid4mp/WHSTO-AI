@@ -78,6 +78,8 @@ npm run test:e2e           # الويب ثم شاشات الهاتف؛ يحتا�
 | [DATABASE](docs/DATABASE.md) | الجداول والصلاحيات |
 | [API](docs/API.md) | نقاط الخادم |
 | [AI_PROVIDERS](docs/AI_PROVIDERS.md) | التوجيه والتكلفة وإضافة مزود |
+| [PAYMENTS](docs/PAYMENTS.md) | الباقات والرصيد وتفعيل الدفع |
+| [ADMIN_GUIDE](docs/ADMIN_GUIDE.md) | دليل لوحة الإدارة |
 | [SECURITY](docs/SECURITY.md) | نموذج الحماية وما بقي |
 | [UI_UX_GUIDE](docs/UI_UX_GUIDE.md) | نظام التصميم |
 | [TESTING](docs/TESTING.md) | الاختبارات وما لا تغطيه |

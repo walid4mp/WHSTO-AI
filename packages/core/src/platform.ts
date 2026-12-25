@@ -9,6 +9,9 @@ import type { Words } from './billing.ts';
 export const FEATURES = ['chat', 'voice', 'files', 'studio', 'search', 'github', 'images', 'videos', 'audio', 'family'] as const;
 export type Feature = (typeof FEATURES)[number];
 
+/** The pages that are nothing without a feature. Files, chats and creations stay open: what one has is still there. */
+export const PAGES: Record<string, Feature> = { '/voice': 'voice', '/studio': 'studio', '/search': 'search' };
+
 export const CORNERS = ['bottom-right', 'bottom-left', 'top-right', 'top-left'] as const;
 /** Where the mark sits and how strong it is. The bounds keep it readable; nothing removes it. */
 export const lookSchema = z.strictObject({ corner: z.enum(CORNERS), size: z.number().min(0.8).max(1.6), opacity: z.number().min(0.7).max(1) });

@@ -42,6 +42,12 @@ export interface Profile {
   timezone: string;
   memory_enabled: boolean;
   notifications_enabled: boolean;
+  username: string | null;
+  notify_creations: boolean;
+  notify_account: boolean;
+  notify_news: boolean;
+  /** Offers are sent only after a clear yes. */
+  notify_promos: boolean;
   character: CharacterSettings;
   role: Role;
 }
@@ -146,7 +152,12 @@ export interface Reminder {
 export interface Doc { id: string; tool: string; title: string; content: string; source: 'user' | 'action'; updated_at: string }
 export interface AppNotification {
   id: string;
-  type: 'reminder' | 'system';
+  type: 'reminder' | 'system' | 'creation' | 'account' | 'security' | 'support' | 'news' | 'promo';
+  /** Set when the app words the notice itself, see `noticeText`. */
+  code: string | null;
+  data: Record<string, unknown>;
+  /** A page of the app or an https address. */
+  link: string | null;
   title: string;
   body: string;
   read_at: string | null;

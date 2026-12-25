@@ -7,6 +7,7 @@ import { ThinkingArc } from '@/components/arc';
 import { Briefcase, Copy, FileText, Languages, Lightbulb, Mail, Megaphone, Newspaper, NotebookPen, PenLine, Save, ShoppingBag, Sparkles, SpellCheck, Target, Trash2 } from '@/components/icons';
 import { Markdown } from '@/components/markdown';
 import { Btn, Choice, Confirm, ErrorState, Forward, Input, Item, QueryView, Row, Screen, Surface, Txt, useCopy, useToast, type Icon } from '@/components/ui';
+import { gated } from '@/components/platform';
 import { useUi } from '@/lib/preferences';
 
 const ICONS: Record<StudioTool, Icon> = {
@@ -15,7 +16,7 @@ const ICONS: Record<StudioTool, Icon> = {
 };
 const isTool = (value: string | undefined): value is StudioTool => STUDIO_TOOLS.includes(value as StudioTool);
 
-export default function Studio() {
+function Studio() {
   const { t } = useUi();
   const { tool, doc: id } = useLocalSearchParams<{ tool?: string; doc?: string }>();
   const documents = useDocuments();
@@ -119,3 +120,5 @@ function Editor({ doc }: { doc: Doc }) {
     </Screen>
   );
 }
+
+export default gated('studio', Studio);

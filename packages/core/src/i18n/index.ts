@@ -14,10 +14,11 @@ export const isRtl = (locale: Locale) => RTL.includes(locale);
 
 export type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
-export function createTranslator(locale: Locale): Translate {
+/** `own` holds the words an administrator changed. */
+export function createTranslator(locale: Locale, own?: Record<string, string>): Translate {
   const dictionary = dictionaries[locale];
   return (key, params) => {
-    const text = dictionary[key];
+    const text = own?.[key] ?? dictionary[key];
     return params ? text.replace(/\{(\w+)\}/g, (all, name: string) => String(params[name] ?? all)) : text;
   };
 }

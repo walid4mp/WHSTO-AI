@@ -3,15 +3,18 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { useState } from 'react';
 import { ActivityIndicator, Image, Linking, Share, View } from 'react-native';
 import {
-  CHARACTER_MOVES, formatMoment, IMAGE_STYLES, MAX_CAPTION, MAX_CLIPS, MAX_PROMPT, radius, RATIOS, REACTIONS, reactionEmoji, soundName, VIDEO_RATIOS, VOICES, MAX_NARRATION, type Media,
+  CHARACTER_MOVES, formatMoment, IMAGE_STYLES, MAX_CAPTION, MAX_CLIPS, MAX_PROMPT, radius, RATIOS, REACTIONS, reactionEmoji, soundName, VIDEO_RATIOS, VOICES, MAX_NARRATION, type Feature, type Media,
 } from '@whsto/core';
-import { mediaLink, useAddSound, useApi, useAudioForm, useSounds, useDeleteMedia, useImageForm, useMedia, useUploadFile, useVideoForm } from '@whsto/core/react';
+import { mediaLink, useAddSound, useApi, useAudioForm, useSounds, useDeleteMedia, useFeature, useImageForm, useMedia, useUploadFile, useVideoForm } from '@whsto/core/react';
 import { ArrowUp, AudioLines, Captions, Download, Image as Photo, Pause, Play, Share2, Sparkles, Trash2, X } from '@/components/icons';
 import { CostNote } from '@/components/cost';
+import { Off } from '@/components/platform';
 import { Tap } from '@/components/tap';
 import { Btn, Choice, Confirm, Empty, ErrorState, IconBtn, Input, Row, Screen, Sheet, Skeleton, Txt, useToast } from '@/components/ui';
 import { pickFiles, pickImages } from '@/lib/pick';
 import { useUi } from '@/lib/preferences';
+
+const FEATURE = { image: 'images', video: 'videos', audio: 'audio' } as const satisfies Record<Media['kind'], Feature>;
 
 export default function Create() {
   const { t } = useUi();
@@ -19,12 +22,13 @@ export default function Create() {
   const image = useImageForm();
   const video = useVideoForm();
   const audio = useAudioForm();
+  const on = useFeature();
   const can = image.can;
   if (!can) return <Screen back title={t('create.title')}><Skeleton rows={6} /></Screen>;
   return (
     <Screen back title={t('create.title')} body={t('create.body')}>
       <Choice value={kind} onChange={setKind} options={[{ value: 'image', label: t('create.images') }, { value: 'video', label: t('create.videos') }, { value: 'audio', label: t('create.sounds') }]} />
-      {kind === 'image' ? <ImageForm image={image} /> : kind === 'video' ? <VideoForm video={video} /> : <AudioForm audio={audio} />}
+      {!on(FEATURE[kind]) ? <Off feature={FEATURE[kind]} /> : kind === 'image' ? <ImageForm image={image} /> : kind === 'video' ? <VideoForm video={video} /> : <AudioForm audio={audio} />}
       <Creations key={kind} kind={kind}
         onUse={(m) => image.set({ source: { from: 'media', id: m.id, url: m.url }, ...(image.tool === 'generate' ? { tool: can.image_edit ? 'edit' : 'enlarge', prompt: '' } : {}) })}
         onVideo={can.video_tools && video.form.clips.length < MAX_CLIPS ? (m) => {

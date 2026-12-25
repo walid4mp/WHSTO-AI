@@ -106,3 +106,7 @@ export async function mailedCode(email, after = 0) {
   }
   throw new Error(`No code arrived for ${email}`);
 }
+
+/** Puts back what administrators can change for everybody. */
+export const resetPlatform = () => sql(`update public.app_settings set value = v.value from (values ('features', '{}'::jsonb), ('maintenance', 'false'), ('support_open', 'true'), ('wardrobe_off', '[]'),
+  ('watermark', '{"corner": "bottom-right", "size": 1, "opacity": 0.9}')) v(key, value) where app_settings.key = v.key; delete from public.text_overrides; delete from public.announcements`);

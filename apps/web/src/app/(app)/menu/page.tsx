@@ -3,7 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { may } from '@whsto/core';
 import { useProfile } from '@whsto/core/react';
-import { ADMIN, MORE, NAV, PendingCount } from '@/components/shell';
+import { ADMIN, MORE, NAV, PendingCount, useOpenPages } from '@/components/shell';
 import { PageHeader } from '@/components/ui';
 import { usePreferences } from '@/lib/preferences';
 
@@ -11,7 +11,8 @@ import { usePreferences } from '@/lib/preferences';
 export default function MenuPage() {
   const { t } = usePreferences();
   const role = useProfile().data?.role;
-  const items = [...NAV.filter((x) => !['/home', '/voice', '/tasks'].includes(x.href)), ...MORE, ...(may(role, 'overview') ? [ADMIN] : [])];
+  const nav = useOpenPages(NAV);
+  const items = [...nav.filter((x) => !['/home', '/voice', '/tasks'].includes(x.href)), ...MORE, ...(may(role, 'overview') ? [ADMIN] : [])];
   return (
     <div className="content">
       <PageHeader title={t('nav.menu')} />

@@ -87,7 +87,7 @@ export async function recordRoutes(app: FastifyInstance) {
   });
 
   app.get('/notifications', async ({ user }) =>
-    ok(await user.db.from('notifications').select('id, type, title, body, read_at, created_at')
+    ok(await user.db.from('notifications').select('id, type, title, body, code, data, link, read_at, created_at')
       .order('created_at', { ascending: false }).limit(50)));
   app.post('/notifications/read', async ({ user }, reply) => {
     ok(await user.db.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null).select('id'));

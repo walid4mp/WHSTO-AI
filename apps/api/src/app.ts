@@ -1,3 +1,4 @@
+import { bucketOf, createStorage } from './storage.ts';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import multipart from '@fastify/multipart';
@@ -7,7 +8,7 @@ import { ZodError } from 'zod';
 import { may, MAX_FILE_BYTES, type Feature } from '@whsto/core';
 import type { ProviderAdapter } from './ai/types.ts';
 import { AiRouter, createAdapters } from './ai/router.ts';
-import { registerAuth } from './auth.ts';
+import { callerOf, registerAuth } from './auth.ts';
 import type { Config } from './config.ts';
 import { createAdminDb } from './db.ts';
 import { AppError } from './errors.ts';
@@ -48,7 +49,7 @@ export async function buildApp(config: Config, overrides: { adapters?: Map<strin
   const admin = createAdminDb(config);
   const ai = new AiRouter(admin, overrides.adapters ?? createAdapters(config), app.log);
   const settings = new Settings(admin);
-  app.decorate('services', { settings, config, admin, ai, readPage: overrides.readPage ?? createPageReader(), github: overrides.github ?? new GitHub(config, admin), payments: overrides.payments ?? createPayments(config) });
+  app.decorate('services', { settings, config, admin, ai, readPage: overrides.readPage ?? createPageReader(), github: overrides.github ?? new GitHub(config, admin), payments: overrides.payments ?? createPayments(config), storage: createStorage(admin, bucketOf(config)) });
   app.decorateRequest('user');
 
   app.setErrorHandler((error: Error & { statusCode?: number; code?: string }, request, reply) => {
@@ -74,7 +75,7 @@ export async function buildApp(config: Config, overrides: { adapters?: Map<strin
 
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"] } } });
   await app.register(cors, { origin: config.CORS_ORIGINS, methods: ['GET', 'POST', 'PATCH', 'DELETE'], maxAge: 600 });
-  await app.register(rateLimit, { global: true, max: 600, timeWindow: '1 minute' });
+  await app.register(rateLimit, { global: true, max: 600, timeWindow: '1 minute', keyGenerator: callerOf });
   await app.register(multipart, { limits: { fileSize: MAX_FILE_BYTES, files: 1, fields: 4, parts: 5 } });
 
   app.get('/health', { logLevel: 'warn' }, async () => ({ status: 'ok' }));

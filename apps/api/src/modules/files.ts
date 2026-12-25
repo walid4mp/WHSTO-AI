@@ -14,8 +14,7 @@ import { FILE_COLUMNS } from './history.ts';
 const params = z.object({ id: z.uuid() });
 
 export async function fileRoutes(app: FastifyInstance) {
-  const { admin } = app.services;
-  const bucket = () => admin.storage.from('attachments');
+  const { admin, storage } = app.services;
 
   app.get('/files', async ({ user, query }) => {
     const { before } = z.object({ before: z.iso.datetime({ offset: true }).optional() }).parse(query);
@@ -37,13 +36,12 @@ export async function fileRoutes(app: FastifyInstance) {
     await needRoom(app, user.id, data.length);
     const charge = await consume(app, user.id, usage);
     // Random path: names can hold anything, and a guess never reaches another file.
-    const path = `${user.id}/${randomUUID()}.${type.ext}`;
+    let path: string | null = null;
     try {
       const result: Extraction = type.kind === 'image'
         ? { status: 'ready', text: null, truncated: false }
         : await extractDocument(data, type.mime);
-      const { error } = await bucket().upload(path, data, { contentType: type.mime });
-      if (error) throw error;
+      path = await storage.put('attachments', `${user.id}/${randomUUID()}.${type.ext}`, data, type.mime);
       const row = ok(await admin.from('attachments').insert({
         user_id: user.id, storage_path: path, name, mime: type.mime, size_bytes: data.length, kind: type.kind,
         status: result.status, extracted_text: result.text, truncated: result.truncated,
@@ -51,7 +49,7 @@ export async function fileRoutes(app: FastifyInstance) {
       return await reply.status(201).send(row);
     } catch (error) {
       await release(app, user.id, charge);
-      await bucket().remove([path]);
+      if (path) await storage.remove('attachments', [path]);
       throw error;
     }
   });
@@ -59,16 +57,13 @@ export async function fileRoutes(app: FastifyInstance) {
   app.get('/files/:id/url', async (request) => {
     const { id } = params.parse(request.params);
     const file = ok(await request.user.db.from('attachments').select('storage_path, name, kind').eq('id', id).single());
-    const { data, error } = await bucket().createSignedUrl(file.storage_path, 300, file.kind === 'image' ? {} : { download: file.name });
-    if (error) throw error;
-    return { url: data.signedUrl };
+    return { url: await storage.link('attachments', file.storage_path as string, 300, file.kind === 'image' ? undefined : file.name as string) };
   });
 
   app.delete('/files/:id', async (request, reply) => {
     const { id } = params.parse(request.params);
     const file = ok(await request.user.db.from('attachments').select('storage_path').eq('id', id).single());
-    const { error } = await bucket().remove([file.storage_path]);
-    if (error) throw error;
+    await storage.remove('attachments', [file.storage_path as string]);
     ok(await admin.from('attachments').delete().eq('id', id).eq('user_id', request.user.id).select('id'));
     return reply.status(204).send();
   });

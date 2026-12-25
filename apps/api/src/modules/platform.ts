@@ -2,8 +2,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import sharp from 'sharp';
 import { z } from 'zod';
 import {
-  announcementSchema, answerSchema, askSchema, lookSchema, may, replySchema, textSchema, TICKET_STATES,
-  type AdminTicket, type Analytics, type Announcement, type AppInfo, type Faults, type Page, type Permission, type SecurityReport, type StorageReport, type TextOverride, type Ticket, type TicketDetail,
+  announcementSchema, campaignSchema, answerSchema, askSchema, lookSchema, may, replySchema, textSchema, TICKET_STATES,
+  type AdminTicket, type Analytics, type Announcement, type Campaign, type AppInfo, type Faults, type Page, type Permission, type SecurityReport, type StorageReport, type TextOverride, type Ticket, type TicketDetail,
 } from '@whsto/core';
 import { ok } from '../db.ts';
 import { AppError, notFound } from '../errors.ts';
@@ -20,7 +20,8 @@ const beforeOf = (request: FastifyRequest) => z.object({ before: z.iso.datetime(
 export async function appRoutes(app: FastifyInstance) {
   app.get('/app', async (_request, reply): Promise<AppInfo> => {
     const { watermark: _own, ...info } = await app.services.settings.get();
-    reply.header('cache-control', 'public, max-age=15');
+    // Kept in the server's memory; a copy in the browser would hide a change from the administrator who made it.
+    reply.header('cache-control', 'no-cache');
     return info;
   });
 }
@@ -122,6 +123,19 @@ export async function platformRoutes(app: FastifyInstance) {
   app.delete('/admin/announcements/:id', allow('content'), async (request) => {
     await change(admin.rpc('admin_delete_announcement', { ...by(request), p_id: idOf(request) }));
     return announcements();
+  });
+
+  const campaigns = async () => ok(await admin.from('campaigns').select('id, kind, audience, plan_id, title, body, link, recipients, created_at').order('created_at', { ascending: false }).limit(100)) as Campaign[];
+  app.get('/admin/campaigns', allow('content'), campaigns);
+  /** How many people it would reach, after everyone who said no is left out. */
+  app.post('/admin/campaigns/reach', allow('content'), async (request) => {
+    const { users, ...data } = campaignSchema.parse(request.body);
+    return { people: ok(await admin.rpc('admin_campaign_reach', { p_actor: request.user.id, p_data: data, p_users: users })) as number };
+  });
+  app.post('/admin/campaigns', { ...allow('content'), config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (request) => {
+    const { users, ...data } = campaignSchema.parse(request.body);
+    ok(await admin.rpc('admin_send_campaign', { ...by(request), p_data: data, p_users: users }));
+    return campaigns();
   });
 
   /** The mark as it would be drawn, on a picture that goes from dark to light. */

@@ -1,6 +1,6 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { createTranslator, isRtl, LOCALES, matchLocale, MODES, type Locale, type Mode, type Profile, type Translate } from '@whsto/core';
+import { createTranslator, isRtl, LOCALES, matchLocale, MODES, type Locale, type Mode, type AppInfo, type Profile, type Translate } from '@whsto/core';
 
 import { LOCALE_KEY, MASCOT_KEY, MODE_KEY, REACTION_KEY, THEME_KEY } from './preferences-boot';
 
@@ -9,6 +9,8 @@ export const REACTION_SOUNDS = ['off', 'on', 'voice'] as const;
 type ReactionSound = (typeof REACTION_SOUNDS)[number];
 interface Preferences {
   t: Translate;
+  /** The words an administrator changed, once they are known. */
+  setTexts: (texts: AppInfo['texts'] | undefined) => void;
   locale: Locale;
   rtl: boolean;
   theme: Theme;
@@ -84,7 +86,8 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     store(MODE_KEY, next);
     setModeState(next);
   }, []);
-  const value = useMemo(() => ({ t: createTranslator(locale), locale, rtl: isRtl(locale), theme, setLocale, setTheme, mascot, setMascot, reactionSound, setReactionSound, mode, setMode }), [locale, theme, setLocale, setTheme, mascot, setMascot, reactionSound, setReactionSound, mode, setMode]);
+  const [texts, setTexts] = useState<AppInfo['texts'] | undefined>();
+  const value = useMemo(() => ({ t: createTranslator(locale, texts?.[locale]), setTexts, locale, rtl: isRtl(locale), theme, setLocale, setTheme, mascot, setMascot, reactionSound, setReactionSound, mode, setMode }), [locale, texts, theme, setLocale, setTheme, mascot, setMascot, reactionSound, setReactionSound, mode, setMode]);
   return <Context value={value}>{children}</Context>;
 }
 export function usePreferences(): Preferences {

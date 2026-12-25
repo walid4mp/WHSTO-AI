@@ -1,3 +1,4 @@
+import type { Storage } from './storage.ts';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AiRouter, CallContext } from './ai/router.ts';
 import type { Config } from './config.ts';
@@ -10,7 +11,7 @@ import type { GitHub } from './research/github.ts';
 import type { Settings } from './settings.ts';
 import type { Role, UsageKind } from '@whsto/core';
 
-export interface Services { settings: Settings; config: Config; admin: Db; ai: AiRouter; readPage: PageReader; github: GitHub; payments: PaymentProvider | null }
+export interface Services { settings: Settings; config: Config; admin: Db; ai: AiRouter; readPage: PageReader; github: GitHub; payments: PaymentProvider | null; storage: Storage }
 export interface User { id: string; email: string; role: Role; db: Db; token: string }
 
 declare module 'fastify' {

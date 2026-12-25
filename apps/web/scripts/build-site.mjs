@@ -14,6 +14,8 @@ const [supabase, api] = ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_API_URL'].map(
   if (!process.env[name]) throw new Error(`Set ${name}`);
   return new URL(process.env[name]).origin;
 });
+// Only when the server keeps files in Cloudflare R2.
+const files = process.env.NEXT_PUBLIC_FILES_URL ? new URL(process.env.NEXT_PUBLIC_FILES_URL).origin : '';
 
 // The proxy only runs on a Next server, and Next refuses to export with one present.
 const proxy = path.join(web, 'src/proxy.ts');
@@ -35,7 +37,7 @@ for (const file of readdirSync(out, { recursive: true, encoding: 'utf8' }).filte
     .map(([, code]) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`));
   const csp = [
     "default-src 'self'", `script-src 'self' ${[...hashes].join(' ')}`, "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' blob: data: ${supabase}`, `media-src 'self' blob: ${supabase}`, "font-src 'self'", `connect-src 'self' ${supabase} ${api}`,
+    `img-src 'self' blob: data: ${supabase} ${files}`, `media-src 'self' blob: ${supabase} ${files}`, "font-src 'self'", `connect-src 'self' ${supabase} ${api} ${files}`,
     "object-src 'none'", "base-uri 'none'", "form-action 'self'",
   ].join('; ');
   const next = html.replace(/<head[^>]*>/, (head) => `${head}<meta http-equiv="Content-Security-Policy" content="${csp}"/><meta name="referrer" content="strict-origin-when-cross-origin"/>`);

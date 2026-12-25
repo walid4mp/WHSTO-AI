@@ -1,9 +1,11 @@
 'use client';
 import { useDeferredValue, useState } from 'react';
+import { usePersonBlock } from '@whsto/core/admin';
 import { formatMoment, may, outranks, ROLES, type AdminUser, type AdminUserDetail, type Role } from '@whsto/core';
 import { useAdminUser, useAdminUsers, useChangeUser, useProfile } from '@whsto/core/react';
 import { Button, Confirm, Dialog, Empty, ErrorState, Field, QueryView, Skeleton, useToast } from '@/components/ui';
 import { usePreferences } from '@/lib/preferences';
+import { Block } from './view';
 
 export const nameOf = (u: AdminUser) => u.display_name || u.email;
 
@@ -48,13 +50,15 @@ function Person({ id, onClose }: { id: string; onClose: () => void }) {
   return <Dialog wide title={query.data ? nameOf(query.data.user) : t('common.loading')} onClose={onClose}><QueryView query={query}>{(data) => <Details data={data} />}</QueryView></Dialog>;
 }
 
-function Details({ data: { user, limits } }: { data: AdminUserDetail }) {
+function Details({ data }: { data: AdminUserDetail }) {
+  const { user, limits } = data;
   const { t, locale } = usePreferences();
   const toast = useToast();
   const me = useProfile().data;
   const change = useChangeUser();
   const [role, setRole] = useState<Role | null>(null);
   const [reason, setReason] = useState<string | null>(null);
+  const has = usePersonBlock({ t, locale, role: me?.role ?? 'user' }, data);
   if (!me) return null;
   const below = me.id !== user.id && outranks(me.role, user.role);
   const send = (vars: Parameters<typeof change.mutate>[0], close: () => void) => change.mutate(vars, { onSuccess: () => { toast.ok(t('common.saved')); close(); }, onError: toast.error });
@@ -72,6 +76,7 @@ function Details({ data: { user, limits } }: { data: AdminUserDetail }) {
           </select>
         </Field>
       ) : <p>{t('admin.role')}: {t(`role.${user.role}`)}</p>}
+      <Block block={has} />
       <section>
         <h3>{t('usage.title')}</h3>
         {limits.map((l) => <LimitRow key={`${l.kind}${l.daily}${l.monthly}`} limit={l} edit={may(me.role, 'limits') ? (v) => send({ id: user.id, action: 'limits', kind: l.kind, ...v }, () => undefined) : null} />)}

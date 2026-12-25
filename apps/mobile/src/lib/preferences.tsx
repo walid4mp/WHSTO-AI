@@ -5,7 +5,7 @@ import * as SystemUI from 'expo-system-ui';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { I18nManager, Platform, useColorScheme } from 'react-native';
 import {
-  createTranslator, isRtl, LOCALES, matchLocale, MODES, palettes, type Locale, type Mode, type Palette, type Profile, type ThemeName, type Translate,
+  createTranslator, isRtl, LOCALES, matchLocale, MODES, palettes, type Locale, type Mode, type Palette, type AppInfo, type Profile, type ThemeName, type Translate,
 } from '@whsto/core';
 
 type Theme = Profile['theme'];
@@ -13,6 +13,8 @@ export const REACTION_SOUNDS = ['off', 'on', 'voice'] as const;
 type ReactionSound = (typeof REACTION_SOUNDS)[number];
 interface Preferences {
   t: Translate;
+  /** The words an administrator changed, once they are known. */
+  setTexts: (texts: AppInfo['texts'] | undefined) => void;
   locale: Locale;
   rtl: boolean;
   theme: Theme;
@@ -99,10 +101,11 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     void AsyncStorage.setItem(MODE_KEY, next);
     setModeState(next);
   }, []);
+  const [texts, setTexts] = useState<AppInfo['texts'] | undefined>();
   const value = useMemo(() => (locale ? {
-    t: createTranslator(locale), locale, rtl: isRtl(locale), theme, scheme, p: palettes[scheme], setLocale, setTheme, mascot, setMascot, reactionSound, setReactionSound, mode, setMode,
+    t: createTranslator(locale, texts?.[locale]), setTexts, locale, rtl: isRtl(locale), theme, scheme, p: palettes[scheme], setLocale, setTheme, mascot, setMascot, reactionSound, setReactionSound, mode, setMode,
     join: (...parts: string[]) => parts.join(locale === 'ar' ? '، ' : ', '),
-  } : null), [locale, theme, scheme, setLocale, setTheme, mascot, setMascot, reactionSound, setReactionSound, mode, setMode]);
+  } : null), [locale, texts, theme, scheme, setLocale, setTheme, mascot, setMascot, reactionSound, setReactionSound, mode, setMode]);
   return value ? <Context.Provider value={value}>{children}</Context.Provider> : null;
 }
 export function useUi(): Preferences {

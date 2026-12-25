@@ -8,6 +8,7 @@ import type { CallContext } from '../ai/router.ts';
 import { consume, needRoom, release, type Charge, type User } from '../context.ts';
 import { ok } from '../db.ts';
 import { AppError } from '../errors.ts';
+import type { Area } from '../storage.ts';
 import { createQueue } from './queue.ts';
 import { exportVideo } from './video.ts';
 import { exportImage } from './watermark.ts';
@@ -46,7 +47,7 @@ export const ONE = { kind: 'create', amount: 1 } as const;
 
 /** Records work, answers at once, and finishes in the background: closing the page loses nothing. */
 export function createJobs(app: FastifyInstance) {
-  const { admin } = app.services;
+  const { admin, storage } = app.services;
   // Films mostly wait for another service, so they do not hold up pictures.
   const queues = { image: createQueue(2), video: createQueue(4), audio: createQueue(2) };
   const heavy = createQueue(1);
@@ -80,14 +81,13 @@ export function createJobs(app: FastifyInstance) {
   }
 
   async function finish(userId: string, { id, kind }: Row, charge: Charge | null, work: (desk: Desk) => Promise<Result>) {
-    const saved: [string, string][] = [];
-    const store = async (bucket: string, path: string, data: Buffer, contentType: string) => {
-      saved.push([bucket, path]);
-      const { error } = await admin.storage.from(bucket).upload(path, data, { contentType, cacheControl: '3600' });
-      if (error) throw error;
-      return path;
+    const saved: [Area, string][] = [];
+    const store = async (area: Area, path: string, data: Buffer, contentType: string) => {
+      const kept = await storage.put(area, path, data, contentType);
+      saved.push([area, kept]);
+      return kept;
     };
-    const undo = async () => { for (const [bucket, path] of saved) await admin.storage.from(bucket).remove([path]); };
+    const undo = async () => { for (const [bucket, path] of saved) await storage.remove(bucket, [path]); };
     const dir = await mkdtemp(join(tmpdir(), 'whsto-'));
     try {
       const signal = AbortSignal.any([stopping.signal, AbortSignal.timeout(STALE_MS[kind] / 2)]);
