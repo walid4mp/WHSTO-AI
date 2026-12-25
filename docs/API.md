@@ -68,6 +68,8 @@ Errors look like `{ "error": { "code": "usage_limit", "details": {} } }`. Codes 
 
 `POST /chat` also takes `mode`: `balanced`, `fast`, `smart`, `research`, `creative` or `coding`. The model gets reading tools only when there is something to read: `read_page` for addresses the user wrote or a search found, `ask_table` for attached CSV and Excel files, and `github_*` for repositories whose address the user wrote.
 
+When a picture model is on, the `images` switch is on and the message is not spoken, the model also gets `create_image`: at most two pictures per message. The picture goes through the same work as `POST /media/images` (allowance `create`, watermark, private storage). The stream sends `{"type":"creation","creation":{"id","prompt","status"}}` at once, the picture is finished in the background, and the app follows `GET /media/:id`. Messages list theirs in `creations`; the link is the message id in the picture's `options.message_id`, so no table changed.
+
 ### Administration
 
 Each needs a role (`NEEDS` in `packages/core/src/admin.ts`). The database checks the role again and writes the audit entry in the same transaction.

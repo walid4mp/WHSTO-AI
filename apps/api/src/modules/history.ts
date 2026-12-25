@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon';
-import type { ActionProposal, Attachment, Message } from '@whsto/core';
+import type { ActionProposal, Attachment, Creation, Message } from '@whsto/core';
 import type { ChatMessage, Part } from '../ai/types.ts';
 import type { CallContext } from '../ai/router.ts';
 import type { Services } from '../context.ts';
@@ -22,11 +22,14 @@ const STALE_MS = 10 * 60_000;
 export async function withRelations(db: Db, rows: Message[], storage?: Storage): Promise<Message[]> {
   const ids = rows.map((m) => m.id);
   if (!ids.length) return [];
-  const [links, actions] = await Promise.all([
+  const [links, actions, media] = await Promise.all([
     db.from('message_attachments').select(`message_id, position, attachments!inner(${FILE_COLUMNS}, storage_path)`).in('message_id', ids).order('position'),
     db.from('action_proposals').select(PROPOSAL_COLUMNS).in('message_id', ids).order('created_at'),
+    // Pictures made in a chat remember their answer. One that was deleted is simply gone.
+    db.from('media').select('id, prompt, status, options').in('options->>message_id', ids).order('created_at'),
   ]);
   const linked = ok(links) as unknown as { message_id: string; attachments: Attachment & { storage_path: string } }[];
+  const pictures = ok(media) as (Creation & { options: { message_id?: string } })[];
   const images = linked.filter((l) => l.attachments.kind === 'image').map((l) => l.attachments.storage_path);
   const urls = storage && images.length ? await storage.links('attachments', images, 3600) : new Map<string, string>();
   const now = Date.now();
@@ -36,6 +39,7 @@ export async function withRelations(db: Db, rows: Message[], storage?: Storage):
     ...(m.status === 'streaming' && now - Date.parse(m.created_at) > STALE_MS ? { status: 'error' as const, error_code: 'ai_failed' } : {}),
     attachments: linked.filter((l) => l.message_id === m.id).map(({ attachments: { storage_path, ...a } }) => ({ ...a, url: urls.get(storage_path) ?? null })),
     actions: (ok(actions) as ActionProposal[]).filter((a) => a.message_id === m.id),
+    creations: pictures.filter((c) => c.options.message_id === m.id).map(({ id, prompt, status }) => ({ id, prompt, status })),
   }));
 }
 
@@ -100,6 +104,7 @@ export async function buildHistory(services: Services, db: Db, conversationId: s
   return messages.map((m, i): ChatMessage => {
     if (m.role === 'assistant') return { role: 'assistant', parts: [{ type: 'text', text: m.content }] };
     const proposals = messages[i - 1]?.actions.map((a) => `${a.type} ${JSON.stringify(a.payload.title ?? a.payload.content ?? a.payload.subject ?? '')} is ${a.status}`) ?? [];
+    const pictures = messages[i - 1]?.creations?.map((c) => `picture ${JSON.stringify(c.prompt.slice(0, 600))} ${c.status === 'ready' ? 'was shown' : c.status === 'failed' ? 'could not be made' : 'is still being made'}`) ?? [];
     const time = DateTime.fromISO(m.created_at).setZone(timezone).toFormat('cccc yyyy-MM-dd HH:mm');
     const attached = m.attachments.flatMap((f): Part[] => {
       if (sent.has(f.id)) return [];
@@ -109,7 +114,7 @@ export async function buildHistory(services: Services, db: Db, conversationId: s
     });
     return {
       role: 'user',
-      parts: [...attached, { type: 'text', text: `[${[time, ...proposals].join('; ')}]\n${m.content || 'See the attached files.'}` }],
+      parts: [...attached, { type: 'text', text: `[${[time, ...proposals, ...pictures].join('; ')}]\n${m.content || 'See the attached files.'}` }],
     };
   });
 }

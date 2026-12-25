@@ -12,6 +12,7 @@ import { callerOf, registerAuth } from './auth.ts';
 import type { Config } from './config.ts';
 import { createAdminDb } from './db.ts';
 import { AppError } from './errors.ts';
+import { createJobs } from './media/jobs.ts';
 import { hasFfmpeg } from './media/video.ts';
 import { startReminderWorker } from './jobs/reminders.ts';
 import { accountRoutes } from './modules/account.ts';
@@ -50,6 +51,8 @@ export async function buildApp(config: Config, overrides: { adapters?: Map<strin
   const ai = new AiRouter(admin, overrides.adapters ?? createAdapters(config), app.log);
   const settings = new Settings(admin);
   app.decorate('services', { settings, config, admin, ai, readPage: overrides.readPage ?? createPageReader(), github: overrides.github ?? new GitHub(config, admin), payments: overrides.payments ?? createPayments(config), storage: createStorage(admin, bucketOf(config)) });
+  // One set of queues, shared by everything that makes media.
+  app.decorate('jobs', createJobs(app));
   app.decorateRequest('user');
 
   app.setErrorHandler((error: Error & { statusCode?: number; code?: string }, request, reply) => {

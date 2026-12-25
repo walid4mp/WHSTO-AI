@@ -37,7 +37,7 @@ export function Creations({ kind, onUse, onVideo }: { kind: Media['kind']; onUse
   );
 }
 
-function Creation({ media: m, onClose, onUse, onVideo }: { media: Media; onClose: () => void; onUse: (() => void) | undefined; onVideo: (() => void) | undefined }) {
+export function Creation({ media: m, onClose, onUse, onVideo }: { media: Media; onClose: () => void; onUse: (() => void) | undefined; onVideo: (() => void) | undefined }) {
   const { t, locale } = usePreferences();
   const toast = useToast();
   const api = useApi();

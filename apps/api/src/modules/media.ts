@@ -9,9 +9,10 @@ import { aiRateLimit, type User } from '../context.ts';
 import { ok, type Db } from '../db.ts';
 import { AppError } from '../errors.ts';
 import { clean, forListening, joinSounds, toMp3, toSrt, trim } from '../media/audio.ts';
-import { check, CUTOUT, cropTo, enlarge, prepare, SIZES, styled, VARIATION } from '../media/images.ts';
+import { check } from '../media/images.ts';
+import { makePicture } from '../media/pictures.ts';
 import { safeName } from '../files/detect.ts';
-import { createJobs, MEDIA_COLUMNS, ONE, type Result, type Row } from '../media/jobs.ts';
+import { MEDIA_COLUMNS, ONE, type Result, type Row } from '../media/jobs.ts';
 import { character, fillFrame, FRAMES, hasFfmpeg, montage, type Clip } from '../media/video.ts';
 import { page } from '../paging.ts';
 
@@ -29,7 +30,7 @@ const adWordsSchema = z.object({ headline: z.string(), captions: z.array(z.strin
 
 export async function mediaRoutes(app: FastifyInstance) {
   const { admin, ai, storage } = app.services;
-  const { begin, giveUpOnStale } = createJobs(app);
+  const { begin, giveUpOnStale } = app.jobs;
 
   // Links are reused while they last, so a list that refreshes does not download every picture again.
   const links = new Map<string, { url: string; until: number }>();
@@ -58,27 +59,21 @@ export async function mediaRoutes(app: FastifyInstance) {
     return { kind: 'image' as const, tool: 'file', seconds: 0, read: () => storage.get('attachments', storage_path as string) };
   }
 
-  async function toEnglish(prompt: string, ctx: CallContext): Promise<string> {
-    if (!/[^\p{ASCII}\p{P}\p{S}\s]/u.test(prompt)) return prompt;
-    try {
-      const text = await ai.text({
-        system: 'Translate the picture description to English. Keep every detail, name and quoted text. Reply with the translation only.',
-        messages: [{ role: 'user', parts: [{ type: 'text', text: prompt }] }], maxTokens: 1000, effort: 'low',
-      }, { ...ctx, task: 'translate_prompt' }, { tier: 'fast' });
-      return text.trim() || prompt;
-    } catch (error) {
-      app.log.warn({ err: error }, 'could not translate an image prompt');
-      return prompt;
-    }
-  }
-
   app.get('/media', async ({ user, query }) => {
     const { before, kind } = z.object({ before: z.iso.datetime({ offset: true }).optional(), kind: z.enum(['image', 'video', 'audio']) }).parse(query);
     await giveUpOnStale(user.id);
     const found = await page<Stored>(mine(user).eq('kind', kind), 'created_at', 24, before);
     return { ...found, items: await sign(found.items) };
   });
-  app.get('/media/:id', async (request) => (await sign([await one(request.user, params.parse(request.params).id)]))[0]);
+  app.get('/media/:id', async (request) => {
+    const { id } = params.parse(request.params);
+    let row = await one(request.user, id);
+    if (row.status === 'running') {
+      await giveUpOnStale(request.user.id);
+      row = await one(request.user, id);
+    }
+    return (await sign([row]))[0];
+  });
 
   app.post('/media/images', aiRateLimit, async (request, reply) => {
     const { user } = request;
@@ -88,21 +83,7 @@ export async function mediaRoutes(app: FastifyInstance) {
     if (!local && !await ai.can('image', { vision: source !== null, transparent })) throw new AppError(503, 'ai_unavailable');
     const input = source ? await (await open(user.db, user, source)).read() : null;
     if (input) await check(input);
-    const row = { kind: 'image' as const, tool, prompt, options: { style, ratio }, parent_id: source?.from === 'media' ? source.id : null };
-
-    const media = await begin(user, row, local ? null : ONE, async ({ ctx }) => {
-      if (local) return { original: await enlarge(input!), ai: false };
-      const picture = input ? await prepare(input, 1024) : null;
-      const wanted = tool === 'variation' ? [VARIATION, prompt].filter(Boolean).join('\n') : transparent ? CUTOUT : prompt;
-      // A changed picture keeps its shape. The size sent is the nearest one models accept.
-      const shape = picture ?? SIZES[ratio];
-      const size = picture ? nearest(picture) : SIZES[ratio];
-      const { data, route } = await ai.image(
-        { prompt: styled(wanted, style), images: picture ? [picture.data] : [], ...size, transparent },
-        async () => styled(await toEnglish(wanted, ctx), style), ctx,
-      );
-      return { original: await cropTo(data, shape), ai: true, provider: route.provider, model: route.model };
-    });
+    const media = await makePicture(app, user, { tool, prompt, style, ratio, input, parent: source?.from === 'media' ? source.id : null });
     return reply.status(202).send(media);
   });
 
@@ -233,11 +214,6 @@ export async function mediaRoutes(app: FastifyInstance) {
     }
     return reply.status(204).send();
   });
-}
-
-function nearest({ width, height }: { width: number; height: number }) {
-  const off = (s: { width: number; height: number }) => Math.abs(Math.log((s.width / s.height) / (width / height)));
-  return Object.values(SIZES).reduce((a, b) => (off(b) < off(a) ? b : a));
 }
 
 /** Some models wrap JSON in a code block. */

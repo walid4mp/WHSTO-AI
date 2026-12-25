@@ -247,6 +247,9 @@
   .bubble-images { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
   .bubble-images img { max-inline-size: 240px; max-block-size: 240px; border-radius: var(--radius-md); }
   .answer { display: grid; gap: 12px; min-inline-size: 0; }
+  .made-picture { display: grid; place-items: center; inline-size: min(100%, 420px); max-block-size: 60dvh; padding: 0; border: 0; border-radius: var(--radius-lg); overflow: hidden; background: var(--surface); color: var(--muted); }
+  .made-picture:disabled { opacity: 1; cursor: default; }
+  .made-picture img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
   .answer-tools { display: flex; align-items: center; gap: 2px; margin-inline-start: -10px; }
   .answer-tools .icon-button { inline-size: 36px; block-size: 36px; }
   .thinking { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); }

@@ -5,6 +5,7 @@ import type { Config } from './config.ts';
 import type { Db } from './db.ts';
 import { ok } from './db.ts';
 import { AppError } from './errors.ts';
+import type { Jobs } from './media/jobs.ts';
 import type { PageReader } from './research/page.ts';
 import type { PaymentProvider } from './payments/types.ts';
 import type { GitHub } from './research/github.ts';
@@ -15,7 +16,7 @@ export interface Services { settings: Settings; config: Config; admin: Db; ai: A
 export interface User { id: string; email: string; role: Role; db: Db; token: string }
 
 declare module 'fastify' {
-  interface FastifyInstance { services: Services }
+  interface FastifyInstance { services: Services; jobs: Jobs }
   interface FastifyRequest { user: User }
 }
 

@@ -45,6 +45,7 @@ export interface Desk {
 /** One creation of any sort. */
 export const ONE = { kind: 'create', amount: 1 } as const;
 
+export type Jobs = ReturnType<typeof createJobs>;
 /** Records work, answers at once, and finishes in the background: closing the page loses nothing. */
 export function createJobs(app: FastifyInstance) {
   const { admin, storage } = app.services;

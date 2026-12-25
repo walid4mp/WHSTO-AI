@@ -7,6 +7,7 @@ import { ActionCard } from './action-card';
 import { ThinkingArc } from './arc';
 import { Copy, FileText, RotateCcw, Square, Volume2 } from './icons';
 import { Markdown } from './markdown';
+import { MadePicture } from './made-picture';
 import { Sources } from './sources';
 import { ErrorState, IconBtn, Txt, useCopy } from './ui';
 
@@ -29,11 +30,12 @@ export const AssistantMessage = memo(function AssistantMessage({ message, phase,
 }) {
   const { t } = useUi();
   const copy = useCopy();
-  const waiting = phase === 'thinking' ? t('chat.thinking') : phase === 'searching' ? t('chat.searching') : phase === 'reading' ? t('chat.reading') : phase === 'proposing' ? t('chat.proposing') : null;
+  const waiting = phase === 'thinking' ? t('chat.thinking') : phase === 'searching' ? t('chat.searching') : phase === 'reading' ? t('chat.reading') : phase === 'proposing' ? t('chat.proposing') : phase === 'drawing' ? t('chat.drawing') : null;
   return (
     <View style={{ gap: 12 }}>
       {message.content ? <Markdown text={message.content} /> : null}
       {waiting ? <ThinkingArc label={waiting} /> : null}
+      {message.creations?.map((c) => <MadePicture key={c.id} id={c.id} prompt={c.prompt} />)}
       {message.sources.length ? <Sources sources={message.sources} /> : null}
       {message.actions.map((a) => <ActionCard key={a.id} action={a} onChange={onAction} />)}
       {message.status === 'stopped' ? <Txt v="caption" c="muted">{t('chat.stopped')}</Txt> : null}

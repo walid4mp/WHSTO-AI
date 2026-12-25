@@ -7,6 +7,7 @@ import { useT } from '@/lib/preferences';
 import { ActionCard } from './action-card';
 import { ThinkingArc } from './arc';
 import { Prose } from './prose';
+import { MadePicture } from './made-picture';
 import { Sources } from './sources';
 import { Button, IconButton, useCopy } from './ui';
 
@@ -29,11 +30,12 @@ export const AssistantMessage = memo(function AssistantMessage({ message, phase,
 }) {
   const t = useT();
   const copy = useCopy();
-  const waiting = phase === 'thinking' ? t('chat.thinking') : phase === 'searching' ? t('chat.searching') : phase === 'reading' ? t('chat.reading') : phase === 'proposing' ? t('chat.proposing') : null;
+  const waiting = phase === 'thinking' ? t('chat.thinking') : phase === 'searching' ? t('chat.searching') : phase === 'reading' ? t('chat.reading') : phase === 'proposing' ? t('chat.proposing') : phase === 'drawing' ? t('chat.drawing') : null;
   return (
     <article className="answer" aria-label="WHSTO AI" aria-busy={phase !== null}>
       {message.content ? <Prose text={message.content} /> : null}
       {waiting ? <ThinkingArc label={waiting} /> : null}
+      {message.creations?.map((c) => <MadePicture key={c.id} id={c.id} prompt={c.prompt} />)}
       {message.sources.length ? <Sources sources={message.sources} /> : null}
       {message.actions.map((a) => <ActionCard key={a.id} action={a} onChange={onAction} />)}
       {message.status === 'stopped' ? <span className="tag">{t('chat.stopped')}</span> : null}

@@ -8,7 +8,7 @@ import { AiError, type ProviderAdapter } from '../types.ts';
  * Simulator for development and tests. It never pretends to be a model: every answer says it is
  * simulated, and the API reports `mock: true` so the apps show a banner.
  * Keywords in the last user message trigger specific behaviour: "task", "remind", "remember",
- * "draft", "search", "slow", "fail", "good news" (answers with an emoji for the character).
+ * "draft", "draw", "search", "slow", "fail", "good news" (answers with an emoji for the character).
  */
 export function createMock(): ProviderAdapter {
   return {
@@ -53,6 +53,7 @@ export function createMock(): ProviderAdapter {
       if (/remind|ذكّرني|ذكرني|rappel/.test(asked) && has('create_reminder')) calls.push(['create_reminder', { title: 'Simulated reminder', when: `${tomorrow}T09:00` }]);
       if (/remember|تذكّر أن/.test(asked) && has('save_memory')) calls.push(['save_memory', { content: 'Prefers short answers' }]);
       if (/draft|مسودة/.test(asked) && has('draft_message')) calls.push(['draft_message', { recipient: 'Sam', subject: 'Hello', body: 'Simulated draft.' }]);
+      if (/draw|ارسم|dessine/.test(asked.split('\n').at(-1)!) && has('create_image')) calls.push(['create_image', { description: text.split('\n').at(-1), shape: '16:9' }]);
       if (has('web_search')) calls.push(['web_search', { query: text.slice(-100) }]);
       for (const [name, input] of calls) {
         yield { type: 'tool', name };

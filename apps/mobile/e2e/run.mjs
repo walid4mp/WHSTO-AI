@@ -378,6 +378,23 @@ const tests = {
     await text(page, 'Lighthouse notes').waitFor({ state: 'hidden' });
   },
 
+  async 'chat: a picture drawn in the answer opens and can be deleted'(page) {
+    await login(page);
+    await say(page, 'Draw a small lighthouse');
+    const picture = page.getByRole('button', { name: 'Draw a small lighthouse' }).filter({ has: page.locator('img'), visible: true }).last();
+    await picture.waitFor({ timeout: 15_000 });
+    await button(page, 'Regenerate').waitFor();
+    await shot(page, 'chat-picture');
+    await fits(page, 'chat picture');
+    await picture.click();
+    await button(page, 'Save').waitFor();
+    await shot(page, 'chat-picture-open');
+    await button(page, 'Delete').click();
+    await button(page, 'Delete').click();
+    await picture.waitFor({ state: 'hidden' });
+    await button(page, 'Regenerate').waitFor();
+  },
+
   async 'a proposed action runs only after approval'(page) {
     await login(page);
     await say(page, 'Create a task: call the bank');

@@ -77,6 +77,14 @@ export function useActionLogs(id: string, enabled: boolean) {
 // ───────── Creations ─────────
 /** Looks again every few seconds while something is still being made. */
 export const useMedia = (kind: Media['kind']) => usePaged<Media>(['media', kind], `/v1/media?kind=${kind}`, (items) => items.some((m) => m.status === 'running') && 2500);
+/** One of them, followed until it is finished. */
+export function useCreation(id: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ['media', 'one', id], queryFn: ({ signal }) => api.get<Media>(`/v1/media/${id}`, signal),
+    refetchInterval: (q) => (q.state.data?.status === 'running' && !q.state.error ? 2000 : false),
+  });
+}
 export const useCreateImage = () => useSend((api, body: ImageRequest) => api.post<Media>('/v1/media/images', body), ['media', 'usage']);
 export const useCreateVideo = () => useSend((api, body: VideoRequest) => api.post<Media>('/v1/media/videos', body), ['media', 'usage']);
 export const useCreateAudio = () => useSend((api, body: AudioRequest) => api.post<Media>('/v1/media/audio', body), ['media', 'usage']);
@@ -481,7 +489,7 @@ function createBatcher(flush: (text: string) => void, delay = 40) {
   };
 }
 
-export type ChatPhase = 'idle' | 'thinking' | 'searching' | 'reading' | 'proposing' | 'writing';
+export type ChatPhase = 'idle' | 'thinking' | 'searching' | 'reading' | 'proposing' | 'drawing' | 'writing';
 export interface SendInput { content: string; attachments?: Attachment[]; search?: boolean; voice?: boolean; mode?: Mode }
 
 /** Left out when it is the usual one, so an older server still understands the request. */
@@ -583,12 +591,14 @@ export function useChat(options: {
           if (live()) setPhase('writing');
           return batch.push(event.text);
         case 'tool':
-          if (live()) setPhase(event.name === 'web_search' ? 'searching' : /^(read_page|ask_table|github_(files|file|pull))$/.test(event.name) ? 'reading' : 'proposing');
+          if (live()) setPhase(event.name === 'web_search' ? 'searching' : event.name === 'create_image' ? 'drawing' : /^(read_page|ask_table|github_(files|file|pull))$/.test(event.name) ? 'reading' : 'proposing');
           return;
         case 'sources':
           return update((m) => ({ ...m, sources: event.sources }));
         case 'action':
           return update((m) => ({ ...m, actions: [...m.actions, event.action] }));
+        case 'creation':
+          return update((m) => ({ ...m, creations: [...m.creations ?? [], event.creation] }));
         case 'title':
           if (live()) setTitle(event.title);
           return;
@@ -616,7 +626,7 @@ export function useChat(options: {
     } finally {
       batch.flush();
       if (live()) setPhase('idle');
-      for (const key of ['conversations', 'usage', 'actions', 'files']) void client.invalidateQueries({ queryKey: [key] });
+      for (const key of ['conversations', 'usage', 'actions', 'files', 'media']) void client.invalidateQueries({ queryKey: [key] });
     }
   }, [api, client, locale, timezone]);
 

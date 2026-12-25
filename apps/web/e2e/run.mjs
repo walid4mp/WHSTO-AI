@@ -640,6 +640,30 @@ const tests = {
     await page.getByText('Nothing matches your search.').waitFor();
   },
 
+  async 'chat: draws a picture in the answer, keeps it, opens and deletes it'({ page }) {
+    await signedIn(page);
+    await say(page, 'Draw a small lighthouse');
+    const picture = page.locator('.made-picture');
+    await picture.locator('img').waitFor();
+    await answered(page);
+    const inView = () => page.waitForFunction(() => {
+      const picture = document.querySelector('.made-picture:has(img)')?.getBoundingClientRect();
+      const box = document.querySelector('.chat-scroll').getBoundingClientRect();
+      return picture && picture.bottom <= box.bottom + 1 && picture.top >= box.top;
+    });
+    await inView();
+    await shot(page, 'chat-picture');
+    await page.reload();
+    await inView();
+    await picture.click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Save' }).waitFor();
+    await dialog.getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('dialog').last().getByRole('button', { name: 'Delete' }).click();
+    await picture.waitFor({ state: 'detached' });
+    assert.equal(await page.locator('.answer').count(), 1, 'the answer stays');
+  },
+
   async 'chat: stop keeps the partial answer, failure offers a retry'({ page }) {
     await signedIn(page);
     await say(page, 'slow please');

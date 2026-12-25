@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { characterOrder, chatRequestSchema, orderReply, randomReaction, reactionPlan, reactionReply, readCharacter, type ActionType, type Conversation, type Message, type Mode, type Source } from '@whsto/core';
+import { characterOrder, chatRequestSchema, orderReply, randomReaction, reactionPlan, reactionReply, readCharacter, type ActionType, type Conversation, type Locale, type Message, type Mode, type Source } from '@whsto/core';
 import { aiRateLimit, callContext, consume, release } from '../context.ts';
 import { ok } from '../db.ts';
 import { AppError } from '../errors.ts';
@@ -9,10 +9,14 @@ import { buildHistory } from './history.ts';
 import { chatSystem, TITLE_SYSTEM } from './prompts.ts';
 import { citationFilter } from '../research/citations.ts';
 import { readingTools } from './chat-tools.ts';
+import { pictureMaker, pictureTool } from './picture-tool.ts';
 
 const MAX_OUTPUT = 16_000;
 const MAX_PROPOSALS = 8;
 const CONVERSATION = 'id, title, created_at, updated_at';
+
+/** For a model that starts a picture and says nothing. */
+const ON_ITS_WAY: Record<Locale, string> = { ar: 'الصورة قيد الإنشاء.', en: 'Your picture is being made.', fr: 'Votre image est en cours de création.' };
 
 const MODE = {
   fast: { tier: 'fast', effort: 'low' }, balanced: { tier: 'smart', effort: 'medium' }, smart: { tier: 'smart', effort: 'high' },
@@ -119,7 +123,10 @@ export async function chatRoutes(app: FastifyInstance) {
 
     let used = new Set<number>();
     let tools: Awaited<ReturnType<typeof readingTools>> | undefined;
+    const pictures = pictureMaker(app, user, assistant.id, (creation) => stream.send({ type: 'creation', creation }));
+    let draws = false;
     const runTool = async (name: string, input: unknown): Promise<string> => {
+      if (draws && name === pictureTool.name) return pictures.run(input);
       if (tools?.has(name)) return tools.run(name, input);
       if (!(name in actionTools)) return 'Unknown tool.';
       if (++proposals > MAX_PROPOSALS) return 'Too many proposals in one message.';
@@ -145,11 +152,12 @@ export async function chatRoutes(app: FastifyInstance) {
       const reading = tools = await readingTools(app, db, conversationId, ctx, { search, onSources: (found) => stream.send({ type: 'sources', sources: found }) });
       const connected = reading.github && await app.services.github.connection(user.id) !== null;
       const actions = Object.values(actionTools).filter((t) => (profile.memory_enabled || t.name !== 'save_memory') && (connected || t.name !== 'github_comment'));
+      draws = !body.voice && await app.services.settings.on('images') && await ai.can('image');
       const messages = await buildHistory(app.services, db, conversationId, body.timezone, ctx);
       const answer = ai.streamText({
-        system: chatSystem({ name: profile.display_name, locale: body.locale, memories, voice: body.voice, search, mode: body.mode, tables: reading.tables, pages: reading.pages, github: reading.github }),
+        system: chatSystem({ name: profile.display_name, locale: body.locale, memories, voice: body.voice, search, mode: body.mode, tables: reading.tables, pages: reading.pages, github: reading.github, pictures: draws }),
         messages, maxTokens: MAX_OUTPUT, effort: way.effort,
-        tools: [...actions, ...reading.specs], onTool: runTool, signal: ctx.signal,
+        tools: [...actions, ...reading.specs, ...(draws ? [pictureTool] : [])], onTool: runTool, signal: ctx.signal,
       }, ctx, { tier: way.tier, strength: body.voice ? 'voice' : body.mode, pdf: messages.some((m) => m.parts.some((p) => p.type === 'pdf')) });
       const filter = citationFilter(() => reading.sources.length);
       const write = (text: string) => {
@@ -177,6 +185,7 @@ export async function chatRoutes(app: FastifyInstance) {
         }
       }
       write(filter.end());
+      if (!content.trim() && pictures.made.size) write(ON_ITS_WAY[body.locale]);
       if (!content.trim() && !proposals) throw new AppError(502, 'ai_failed');
     } catch (error) {
       if (ctx.signal.aborted) saved.status = 'stopped';

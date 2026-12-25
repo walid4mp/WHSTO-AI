@@ -1,5 +1,6 @@
 import type { PRIORITIES, RECURRENCES, TASK_STATUSES, ActionType, LOCALES } from './schemas.ts';
 import type { Role, USAGE_KINDS } from './admin.ts';
+import type { Media } from './media.ts';
 import type { CharacterSettings } from './character.ts';
 
 export type Locale = (typeof LOCALES)[number];
@@ -126,7 +127,11 @@ export interface Message {
   created_at: string;
   attachments: Attachment[];
   actions: ActionProposal[];
+  /** Pictures made for this answer. Missing from servers that cannot. */
+  creations?: Creation[];
 }
+/** Enough to look the picture up; its link comes from `/v1/media/:id`. */
+export type Creation = Pick<Media, 'id' | 'prompt' | 'status'>;
 export interface Memory { id: string; content: string; source: 'user' | 'action'; created_at: string; updated_at: string }
 export interface Task {
   id: string;
@@ -183,6 +188,7 @@ export type StreamEvent =
   | { type: 'step'; step: ResearchStep; details: string[] }
   | { type: 'check'; claims: number; doubts: Doubt[] }
   | { type: 'action'; action: ActionProposal }
+  | { type: 'creation'; creation: Creation }
   | { type: 'title'; title: string }
   | { type: 'done'; status: Message['status'] }
   | { type: 'error'; code: string };

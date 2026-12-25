@@ -42,6 +42,13 @@ export default function ChatPage() {
   useLayoutEffect(() => {
     if (following) toEnd();
   }, [chat.messages, following]);
+  // Pictures change the height after the words are there.
+  useEffect(() => {
+    if (!following) return;
+    const watch = new ResizeObserver(toEnd);
+    for (const part of scroller.current?.children ?? []) watch.observe(part);
+    return () => watch.disconnect();
+  }, [following, chat.loading, chat.messages.length]);
   const older = async () => {
     const box = scroller.current!;
     const before = box.scrollHeight;

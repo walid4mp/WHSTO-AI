@@ -6,7 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import sharp, { type Sharp } from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Media } from '@whsto/core';
-import { admin, createUser, startApi, type TestUser } from './setup.ts';
+import { admin, createUser, pick, startApi, type TestUser } from './setup.ts';
 
 let app: FastifyInstance;
 let url: string;
@@ -87,6 +87,51 @@ describe('image studio (simulated model)', () => {
     expect(failed.error_code).toBe('ai_failed');
     expect(await used(user)).toBe(before);
     expect((await user.json('GET', `/v1/media/${failed.id}/link?purpose=download`)).body.error.code).toBe('media_not_ready');
+  });
+
+  it('makes a picture asked for in a chat, once, and keeps it with the answer', async () => {
+    const who = await createUser(url);
+    const events = await who.chat('Draw a red boat');
+    const start = pick(events, 'start')[0]!;
+    const made = pick(events, 'creation');
+    expect(made).toHaveLength(1);
+    expect(pick(events, 'done')[0]!.status).toBe('complete');
+    const picture = made[0]!.creation;
+    expect(await finished(who, picture.id)).toMatchObject({ status: 'ready', kind: 'image', width: 1344, height: 768, options: { message_id: start.assistant_id } });
+    expect(await used(who)).toBe(1);
+    const thread = `/v1/conversations/${start.conversation.id}/messages`;
+    const answer = async () => (await who.json('GET', thread)).body.items.find((m: { id: string }) => m.id === start.assistant_id);
+    expect((await answer()).creations).toEqual([{ ...picture, status: 'ready' }]);
+    // The next message tells the model what it made.
+    const next = await who.chat('and what did I ask for?', { conversation_id: start.conversation.id });
+    expect(pick(next, 'creation')).toHaveLength(0);
+    expect(pick(next, 'delta').map((d) => d.text).join('')).toMatch(/picture "Draw a red boat" was shown/);
+    // Nobody else sees it, and deleting it leaves the answer.
+    const other = await createUser(url);
+    expect((await other.json('GET', `/v1/media/${picture.id}`)).status).toBe(404);
+    expect((await who.json('DELETE', `/v1/media/${picture.id}`)).status).toBe(204);
+    expect((await answer()).creations).toEqual([]);
+  });
+
+  it('makes none in a chat over the limit, by voice, or while pictures are switched off', async () => {
+    const who = await createUser(url);
+    expect(pick(await who.chat('Draw a boat', { voice: true }), 'creation')).toHaveLength(0);
+    await admin.from('user_usage_limits').insert({ user_id: who.id, kind: 'create', daily: 0, monthly: 0 });
+    const events = await who.chat('Draw a boat');
+    expect(pick(events, 'creation')).toHaveLength(0);
+    expect(pick(events, 'done')[0]!.status).toBe('complete');
+    await admin.from('user_usage_limits').delete().eq('user_id', who.id);
+    const { data: before } = await admin.from('app_settings').select('value').eq('key', 'features').maybeSingle();
+    await admin.from('app_settings').upsert({ key: 'features', value: { ...before?.value, images: false } });
+    app.services.settings.forget();
+    try {
+      expect(pick(await who.chat('Draw a boat'), 'creation')).toHaveLength(0);
+    } finally {
+      if (before) await admin.from('app_settings').upsert({ key: 'features', value: before.value });
+      else await admin.from('app_settings').delete().eq('key', 'features');
+      app.services.settings.forget();
+    }
+    expect((await who.json('GET', '/v1/media?kind=image')).body.items).toEqual([]);
   });
 
   it('checks requests, waiting work and the daily limit', async () => {
