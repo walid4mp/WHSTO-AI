@@ -26,8 +26,8 @@ export const anon = () => createClient(config.SUPABASE_URL, config.SUPABASE_PUBL
 export type BlobPart = NonNullable<ConstructorParameters<typeof Blob>[0]>[number];
 export const PASSWORD = 'correct-horse-1';
 
-export async function startApi(adapter: ProviderAdapter = createMock()) {
-  const app = await buildApp(config, { adapters: new Map([[adapter.id, adapter]]) });
+export async function startApi(adapter: ProviderAdapter = createMock(), overrides: Omit<NonNullable<Parameters<typeof buildApp>[1]>, 'adapters'> = {}) {
+  const app = await buildApp(config, { ...overrides, adapters: new Map([[adapter.id, adapter]]) });
   const url = await app.listen({ host: '127.0.0.1', port: 0 });
   return { app, url };
 }

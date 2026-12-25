@@ -1,8 +1,8 @@
 'use client';
-import { ExternalLink, FileText, ListPlus, Trash2, Upload } from 'lucide-react';
+import { ExternalLink, FileText, Files, ListPlus, Trash2, Upload } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
-import { FILE_ACCEPT, formatBytes, formatMoment, type Attachment } from '@whsto/core';
+import { FILE_ACCEPT, formatBytes, LOCALES, localeNames, formatMoment, isTable, type Attachment } from '@whsto/core';
 import { useApi, useFiles, useRemove, useUploadFile } from '@whsto/core/react';
 import { useExtraction } from '@/components/chat-actions';
 import { useDrop } from '@/components/composer';
@@ -23,6 +23,8 @@ export default function FilesPage() {
   const [uploading, setUploading] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [selected, setSelected] = useState<Attachment | null>(null);
+  /** The files ticked for a comparison, or null when nobody is choosing. */
+  const [compared, setCompared] = useState<Attachment[] | null>(null);
 
   const add = async (list: Iterable<File>) => {
     for (const file of list) {
@@ -36,8 +38,8 @@ export default function FilesPage() {
     setUploading(null);
   };
   const drop = useDrop((list) => void add([...list]));
-  const ask = (file: Attachment, content: string) => {
-    setPendingChat({ content, attachments: [file], send: content !== '' });
+  const ask = (chosen: Attachment | Attachment[], content: string) => {
+    setPendingChat({ content, attachments: [chosen].flat(), send: content !== '' });
     router.push('/chat');
   };
   const open = async (file: Attachment) => {
@@ -58,11 +60,19 @@ export default function FilesPage() {
   return (
     <div className="content" {...drop}>
       <PageHeader title={t('files.title')} body={t('files.body')}>
+        {files.items.length > 1 ? <Button icon={Files} aria-pressed={compared !== null} onClick={() => setCompared(compared ? null : [])}>{t('files.compare')}</Button> : null}
         <Button variant="primary" icon={Upload} busy={uploading !== null} onClick={() => picker.current?.click()}>{t('files.upload')}</Button>
         <input ref={picker} type="file" hidden multiple accept={FILE_ACCEPT} data-testid="files-input"
           onChange={(e) => { const list = [...(e.target.files ?? [])]; e.target.value = ''; void add(list); }} />
       </PageHeader>
       {uploading ? <p role="status" className="muted">{t('files.uploading', { name: uploading })}</p> : null}
+      {compared ? (
+        <div className="row" role="group" aria-label={t('files.compare')}>
+          <span className="muted grow">{t('files.compare_pick')}</span>
+          <Button variant="primary" disabled={compared.length < 2} onClick={() => ask(compared, t('files.compare_prompt'))}>{t('files.compare_go', { n: compared.length })}</Button>
+          <Button onClick={() => setCompared(null)}>{t('common.cancel')}</Button>
+        </div>
+      ) : null}
       {files.isPending ? <Skeleton /> : files.error ? <ErrorState error={files.error} retry={() => void files.refetch()} />
         : !files.items.length ? <Empty title={t('files.empty_title')} body={t('files.empty_body')} /> : (
           <ul className="list">
@@ -70,7 +80,10 @@ export default function FilesPage() {
               const usable = f.kind === 'image' || f.status === 'ready' || f.mime === 'application/pdf';
               return (
                 <li key={f.id}>
-                  <FileText size={22} className="muted" aria-hidden="true" />
+                  {compared ? (
+                    <input type="checkbox" aria-label={f.name} checked={compared.some((x) => x.id === f.id)} disabled={!usable || (compared.length >= 5 && !compared.some((x) => x.id === f.id))}
+                      onChange={(e) => setCompared(e.target.checked ? [...compared, f] : compared.filter((x) => x.id !== f.id))} />
+                  ) : <FileText size={22} className="muted" aria-hidden="true" />}
                   <button type="button" className="item-button" onClick={() => setSelected(f)} disabled={!usable}>
                     <b className="truncate" dir="auto">{f.name}</b>
                     <span className="row" style={{ gap: 14 }}>
@@ -95,6 +108,8 @@ export default function FilesPage() {
             <Button onClick={() => ask(selected, t('files.summary_prompt'))}>{t('files.summary')}</Button>
             <Button onClick={() => ask(selected, t('files.info_prompt'))}>{t('files.info')}</Button>
             <Button onClick={() => ask(selected, t('files.report_prompt'))}>{t('files.report')}</Button>
+            {isTable(selected) ? <Button onClick={() => ask(selected, t('files.table_prompt'))}>{t('files.table')}</Button> : null}
+            {selected.kind === 'document' ? LOCALES.map((l) => <Button key={l} onClick={() => ask(selected, t('files.translate_prompt', { language: localeNames[l] }))}>{t('files.translate', { language: localeNames[l] })}</Button>) : null}
             {selected.status === 'ready' && selected.kind === 'document'
               ? <Button icon={ListPlus} busy={extraction.busyId === selected.id} onClick={() => extraction.run('files', selected.id)}>{t('chat.extract')}</Button> : null}
           </div>

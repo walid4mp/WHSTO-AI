@@ -29,7 +29,7 @@ export const AssistantMessage = memo(function AssistantMessage({ message, phase,
 }) {
   const t = useT();
   const copy = useCopy();
-  const waiting = phase === 'thinking' ? t('chat.thinking') : phase === 'searching' ? t('chat.searching') : phase === 'proposing' ? t('chat.proposing') : null;
+  const waiting = phase === 'thinking' ? t('chat.thinking') : phase === 'searching' ? t('chat.searching') : phase === 'reading' ? t('chat.reading') : phase === 'proposing' ? t('chat.proposing') : null;
   return (
     <article className="answer" aria-label="WHSTO AI" aria-busy={phase !== null}>
       {message.content ? <Prose text={message.content} /> : null}

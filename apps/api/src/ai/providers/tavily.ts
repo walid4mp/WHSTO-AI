@@ -1,3 +1,4 @@
+import type { Period } from '@whsto/core';
 import { AiError, type ProviderAdapter } from '../types.ts';
 
 interface TavilyResponse {
@@ -16,7 +17,7 @@ export const periodOf = (query: string) => PERIODS.find(([words]) => words.test(
 export function createTavily(apiKey: string): ProviderAdapter {
   return {
     id: 'tavily',
-    async search(_model, query, _usage, signal) {
+    async search(_model, query, _usage, signal, asked: Period = 'any') {
       const find = async (time_range?: string) => {
         const response = await fetch('https://api.tavily.com/search', {
           method: 'POST',
@@ -27,9 +28,10 @@ export function createTavily(apiKey: string): ProviderAdapter {
         if (!response.ok) throw new AiError('ai_failed', `Tavily responded ${response.status}`);
         return ((await response.json()) as TavilyResponse).results ?? [];
       };
-      const period = periodOf(query);
-      let results = await find(period);
-      if (!results.length && period) results = await find();
+      // A period the user chose is kept; one guessed from the words is dropped when it finds nothing.
+      const guessed = asked === 'any' ? periodOf(query) : undefined;
+      let results = await find(guessed ?? (asked === 'any' ? undefined : asked));
+      if (!results.length && guessed) results = await find();
       return {
         hits: results.map((r) => ({
           title: r.title, url: r.url, snippet: r.content.slice(0, 1500), published_at: r.published_date ?? null,

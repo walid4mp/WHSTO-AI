@@ -53,7 +53,8 @@ describe('files', () => {
   it('goes by content, not by name', async () => {
     expect(await detectFile('report.pdf', png)).toMatchObject({ mime: 'image/png', kind: 'image' });
     await expect(detectFile('photo.png', Buffer.from('MZ\x90\x00\x03\x00\x00\x00'))).rejects.toMatchObject({ code: 'file_type' });
-    await expect(detectFile('page.html', Buffer.from('<script>1</script>'))).rejects.toMatchObject({ code: 'file_type' });
+    // Kept to be read as source code, and never served as a page.
+    expect((await detectFile('page.html', Buffer.from('<script>1</script>'))).mime).toBe('text/plain');
     await expect(detectFile('image.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'))).rejects.toMatchObject({ code: 'file_type' });
     await expect(detectFile('archive.docx', Buffer.from(zipSync({ 'a.txt': strToU8('hi') })))).rejects.toMatchObject({ code: 'file_type' });
   });
@@ -67,9 +68,9 @@ describe('files', () => {
     expect(safeName('x'.repeat(300) + '.pdf')).toHaveLength(200);
   });
   it('extracts text and survives broken files and timeouts', async () => {
-    expect(await extractDocument(Buffer.from('اسم,عدد\nقلم,3'), 'text/csv')).toEqual({ status: 'ready', text: 'اسم,عدد\nقلم,3', truncated: false });
+    expect(await extractDocument(Buffer.from('اسم,عدد\nقلم,3'), 'text/csv')).toMatchObject({ status: 'ready', text: 'اسم,عدد\nقلم,3', truncated: false });
     expect((await extractDocument(Buffer.from('%PDF-1.4 broken'), 'application/pdf')).status).toBe('failed');
-    expect((await extractDocument(Buffer.from('x'), 'text/plain', 1)).status).toBe('failed');
+    expect((await extractDocument(Buffer.from('x'), 'text/plain', null, 1)).status).toBe('failed');
   });
 });
 

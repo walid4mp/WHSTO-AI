@@ -71,6 +71,8 @@ One is enough; with several, the next takes over when one runs out, returns an e
 | `OPENAI_API_KEY` | <https://platform.openai.com> |
 | `TAVILY_API_KEY` | <https://tavily.com> |
 
+`GITHUB_APP_CLIENT_ID` is optional and is not a secret. Create a GitHub App, turn on **Device Flow**, give it read access to Contents and read and write access to Pull requests, and copy its client ID. Without it, public repositories can still be read, within GitHub's limit of 60 requests an hour for the whole server.
+
 Keys live only in the API's environment. With only the Anthropic key, everything works except dictation and voice conversation. With only OpenAI, scanned PDFs cannot be read, and search needs Tavily.
 
 `OPENAI_BASE_URL` points the OpenAI adapter at any compatible service. Change the catalog's model names to match.

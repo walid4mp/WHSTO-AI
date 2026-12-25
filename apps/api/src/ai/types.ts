@@ -1,4 +1,4 @@
-import type { Voice } from '@whsto/core';
+import type { Period, Voice } from '@whsto/core';
 import type { Line } from '../media/audio.ts';
 
 export type Part =
@@ -83,7 +83,7 @@ export interface ProviderAdapter {
   image?(model: string, call: ImageCall, usage: TokenUsage, signal: AbortSignal): Promise<Buffer>;
   /** Waits until the film is ready, which takes minutes. */
   video?(model: string, call: VideoCall, usage: TokenUsage, signal: AbortSignal): Promise<Buffer>;
-  search?(model: string, query: string, usage: TokenUsage, signal: AbortSignal): Promise<SearchResult>;
+  search?(model: string, query: string, usage: TokenUsage, signal: AbortSignal, period?: Period): Promise<SearchResult>;
 }
 
 export type Capability = 'text' | 'stt' | 'tts' | 'embeddings' | 'search' | 'image' | 'video';

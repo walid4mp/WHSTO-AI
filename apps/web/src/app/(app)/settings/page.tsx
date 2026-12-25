@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 import { authErrorKey, errorKey, formatMoment, IMAGE_ACCEPT, LOCALES, localeNames, type Locale, type MessageKey, type Profile } from '@whsto/core';
 import { uploadForm, useApi, useProfile, useRemove, useSend, useSessions, useUpdateProfile } from '@whsto/core/react';
 import { PasswordInput } from '@/components/auth';
+import { GitHubSection } from '@/components/github';
 import { Avatar } from '@/components/shell';
 import { Button, Dialog, Field, PageHeader, QueryView, Segmented, Switch, useToast } from '@/components/ui';
 import { pageUrl } from '@/lib/base';
@@ -92,6 +93,8 @@ function Sections({ profile }: { profile: Profile }) {
         <Switch label={t('settings.notifications')} checked={toggled('notifications_enabled')} onChange={(v) => change({ notifications_enabled: v })} />
         <Switch label={t('memory.enable')} checked={toggled('memory_enabled')} onChange={(v) => change({ memory_enabled: v })} />
       </section>
+
+      <GitHubSection />
 
       <section className="settings-section">
         <h2>{t('settings.privacy')}</h2>

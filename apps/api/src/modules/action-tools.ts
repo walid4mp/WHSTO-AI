@@ -41,6 +41,11 @@ export const actionTools: Record<ActionType, ToolSpec> = {
       required: ['body'],
     },
   },
+  github_comment: {
+    name: 'github_comment',
+    description: 'Propose a comment on a pull request, in the user\'s name. Use it only when the user asks to post one.',
+    schema: { properties: { repo: string('owner/name'), number: { type: 'integer' }, body: string('The full comment, in Markdown') }, required: ['repo', 'number', 'body'] },
+  },
 };
 
 export function localToIso(value: string, timezone: string): string {
@@ -71,6 +76,7 @@ export function toPayload(type: ActionType, input: unknown, timezone: string): R
     raw.remind_at = localToIso(String(when), timezone);
     raw.timezone = timezone;
   }
+  if (type === 'github_comment') return validatePayload(type, { recipient: `${String(raw.repo)}#${String(raw.number)}`, body: raw.body }, true);
   return validatePayload(type, raw, true);
 }
 

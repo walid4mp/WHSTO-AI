@@ -17,13 +17,13 @@ export function chunkText(text: string, size = CHUNK): string[] {
   return chunks;
 }
 
-const words = (text: string): string[] =>
+export const words = (text: string): string[] =>
   text.toLowerCase()
     // Fold Arabic diacritics and letter variants so spelling differences still match.
     .replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
     .match(/[\p{L}\p{N}]{2,}/gu) ?? [];
 
-function lexicalScores(chunks: string[], query: string): number[] {
+export function lexicalScores(chunks: string[], query: string): number[] {
   const terms = new Set(words(query));
   const sets = chunks.map((c) => words(c));
   const seenIn = new Map<string, number>();

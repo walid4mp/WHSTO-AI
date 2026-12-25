@@ -1,14 +1,20 @@
 import { extname } from 'node:path';
 import { fileTypeFromBuffer } from 'file-type';
 import { unzipSync } from 'fflate';
+import { CODE_EXTENSIONS } from '@whsto/core';
 import { AppError } from '../errors.ts';
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-const TEXT_TYPES: Record<string, string> = { '.txt': 'text/plain', '.md': 'text/markdown', '.csv': 'text/csv' };
+const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+const TEXT_TYPES: Record<string, string> = {
+  '.txt': 'text/plain', '.md': 'text/markdown', '.csv': 'text/csv',
+  // Source code is stored as plain text, so it can be read but never opens as a page or a script.
+  ...Object.fromEntries(CODE_EXTENSIONS.map((e) => [`.${e}`, 'text/plain'])),
+};
 const BINARY_TYPES: Record<string, 'image' | 'document'> = {
   'image/png': 'image', 'image/jpeg': 'image', 'image/webp': 'image', 'image/gif': 'image',
-  'application/pdf': 'document', [DOCX]: 'document', [XLSX]: 'document',
+  'application/pdf': 'document', [DOCX]: 'document', [XLSX]: 'document', [PPTX]: 'document',
 };
 /** Office files are zip archives; this stops small archives that expand to fill memory. */
 const MAX_UNZIPPED = 120 * 1024 * 1024;
@@ -30,13 +36,14 @@ export function decodeText(data: Buffer): string | null {
 /** Decides the type from the content. The declared MIME type is never trusted. */
 export async function detectFile(name: string, data: Buffer): Promise<FileKind> {
   const found = await fileTypeFromBuffer(data);
-  if (found) {
+  const ext = extname(name).toLowerCase();
+  // XML, SVG and pages are recognised by their first line; they are kept as source code.
+  if (found && !(found.mime === 'application/xml' && TEXT_TYPES[ext])) {
     const kind = BINARY_TYPES[found.mime];
     if (!kind) throw new AppError(415, 'file_type');
-    if (found.mime === DOCX || found.mime === XLSX) assertSafeArchive(data);
+    if (found.mime === DOCX || found.mime === XLSX || found.mime === PPTX) assertSafeArchive(data);
     return { mime: found.mime, ext: found.ext, kind };
   }
-  const ext = extname(name).toLowerCase();
   const mime = TEXT_TYPES[ext];
   if (!mime || decodeText(data) === null) throw new AppError(415, 'file_type');
   return { mime, ext: ext.slice(1), kind: 'document' };

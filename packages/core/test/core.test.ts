@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
-  arcPoint, chatRequestSchema, createApi, createTranslator, dictionaries, errorKey, formatBytes, formatMoment, groupTasks, isRtl, matchLocale,
+  arcPoint, chatRequestSchema, codeMessage, createApi, createTranslator, dictionaries, errorKey, formatBytes, formatMoment, groupTasks, isRtl, matchLocale,
   ACTIVITIES, ACTIVITY_IDS, characterOrder, DEFAULT_CHARACTER, FAMILY_IDS, familyOf, orderReply, OUTFIT_IDS, OUTFITS, readCharacter, voiceFor,
   palettes, parseEventStream, reactionEmoji, REACTION_IDS, reactionIn, reactionInAnswer, reactionOnly, reactionPlan, reactionReply, REACTIONS, reminderCreateSchema, speakable, uuid, type Task,
 } from '../src/index.ts';
@@ -204,5 +204,14 @@ describe('the character', () => {
   it('gives everyone at home a part in every activity', () => {
     expect([familyOf(1).length, familyOf(2).length]).toEqual([3, 4]);
     for (const activity of ACTIVITY_IDS) for (const who of FAMILY_IDS) expect((Object.values(ACTIVITIES[activity]) as string[][]).flat(), `${activity} ${who}`).toContain(who);
+  });
+});
+
+describe('code requests', () => {
+  it('fences code, even code with fences in it, and leaves an address readable', () => {
+    expect(codeMessage('Explain', ' a = 1 ', '')).toBe('Explain\n\n```\na = 1\n```');
+    expect(codeMessage('Explain', '```js\nx\n```', 'why?')).toBe('Explain\n\nwhy?\n\n````\n```js\nx\n```\n````');
+    expect(codeMessage('Review', 'https://github.com/o/r/pull/3', '')).toBe('Review\n\nhttps://github.com/o/r/pull/3');
+    expect(codeMessage('Write', '', 'a sort')).toBe('Write\n\na sort');
   });
 });

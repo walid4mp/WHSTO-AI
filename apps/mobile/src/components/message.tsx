@@ -29,7 +29,7 @@ export const AssistantMessage = memo(function AssistantMessage({ message, phase,
 }) {
   const { t } = useUi();
   const copy = useCopy();
-  const waiting = phase === 'thinking' ? t('chat.thinking') : phase === 'searching' ? t('chat.searching') : phase === 'proposing' ? t('chat.proposing') : null;
+  const waiting = phase === 'thinking' ? t('chat.thinking') : phase === 'searching' ? t('chat.searching') : phase === 'reading' ? t('chat.reading') : phase === 'proposing' ? t('chat.proposing') : null;
   return (
     <View style={{ gap: 12 }}>
       {message.content ? <Markdown text={message.content} /> : null}

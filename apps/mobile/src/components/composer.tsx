@@ -51,6 +51,23 @@ export function useAttachments(initial: Attachment[] = []) {
   return { items, add, remove, clear, uploading: items.some((x) => !x.attachment), ready: items.flatMap((x) => (x.attachment ? [x.attachment] : [])) };
 }
 
+type Attachments = ReturnType<typeof useAttachments>;
+export function AttachmentList({ files }: { files: Attachments }) {
+  const { p, t } = useUi();
+  if (!files.items.length) return null;
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 4 }}>
+      {files.items.map((x) => (
+        <View key={x.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 240, paddingStart: 10, borderRadius: radius.md, backgroundColor: p.raised }}>
+          {!x.attachment ? <ActivityIndicator accessibilityLabel={t('files.uploading', { name: x.name })} color={p.violet} /> : x.preview ? <Image source={{ uri: x.preview }} style={{ width: 34, height: 34, borderRadius: radius.sm }} /> : <FileText size={18} color={p.muted} />}
+          <Txt numberOfLines={1} style={{ flexShrink: 1, fontSize: 14 }}>{x.name}</Txt>
+          <IconBtn label={t('chat.remove_file', { name: x.name })} icon={X} size={16} onPress={() => files.remove(x.key)} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export function Composer({ onSend, busy = false, onStop, large, placeholder, initial }: {
   onSend: (input: SendInput) => void; busy?: boolean; onStop?: () => void; large?: boolean; placeholder: string; initial?: SendInput | null;
 }) {
@@ -97,17 +114,7 @@ export function Composer({ onSend, busy = false, onStop, large, placeholder, ini
   };
   return (
     <Solid style={{ borderWidth: 1, borderColor: focused ? p.violet : p.line, borderRadius: 24, backgroundColor: p.surface, padding: 8 }}>
-      {files.items.length ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 4 }}>
-          {files.items.map((x) => (
-            <View key={x.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 240, paddingStart: 10, borderRadius: radius.md, backgroundColor: p.raised }}>
-              {!x.attachment ? <ActivityIndicator accessibilityLabel={t('files.uploading', { name: x.name })} color={p.violet} /> : x.preview ? <Image source={{ uri: x.preview }} style={{ width: 34, height: 34, borderRadius: radius.sm }} /> : <FileText size={18} color={p.muted} />}
-              <Txt numberOfLines={1} style={{ flexShrink: 1, fontSize: 14 }}>{x.name}</Txt>
-              <IconBtn label={t('chat.remove_file', { name: x.name })} icon={X} size={16} onPress={() => files.remove(x.key)} />
-            </View>
-          ))}
-        </View>
-      ) : null}
+      <AttachmentList files={files} />
       <TextInput
         multiline value={text} onChangeText={setText} placeholder={placeholder} accessibilityLabel={placeholder} placeholderTextColor={p.muted} selectionColor={p.violet} maxLength={32_000}
         onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}

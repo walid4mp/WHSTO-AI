@@ -13,8 +13,8 @@ import { uuid } from './format.ts';
 import { characterOrder, readCharacter, type CharacterSettings, type FamilyId, type FamilyLine } from './character.ts';
 import { reactionInAnswer, reactionsIn, type ReactionId } from './reactions.ts';
 import type {
-  ActionLog, ActionProposal, AppNotification, Attachment, Capabilities, Conversation, Doc, Locale, Memory, Message,
-  Page, Profile, Reminder, Session, Source, StreamEvent, Task, Usage, UsageKind,
+  ActionLog, ActionProposal, AppNotification, Attachment, Capabilities, Conversation, Doc, Doubt, GitHubCode, GitHubStatus, Locale, Memory, Message,
+  Page, Profile, Reminder, ResearchStep, Session, Source, StreamEvent, Task, Usage, UsageKind,
 } from './types.ts';
 
 const ApiContext = createContext<Api | null>(null);
@@ -349,7 +349,7 @@ function createBatcher(flush: (text: string) => void, delay = 40) {
   };
 }
 
-export type ChatPhase = 'idle' | 'thinking' | 'searching' | 'proposing' | 'writing';
+export type ChatPhase = 'idle' | 'thinking' | 'searching' | 'reading' | 'proposing' | 'writing';
 export interface SendInput { content: string; attachments?: Attachment[]; search?: boolean; voice?: boolean; mode?: Mode }
 
 /** Left out when it is the usual one, so an older server still understands the request. */
@@ -451,7 +451,7 @@ export function useChat(options: {
           if (live()) setPhase('writing');
           return batch.push(event.text);
         case 'tool':
-          if (live()) setPhase(event.name === 'web_search' ? 'searching' : 'proposing');
+          if (live()) setPhase(event.name === 'web_search' ? 'searching' : /^(read_page|ask_table|github_(files|file|pull))$/.test(event.name) ? 'reading' : 'proposing');
           return;
         case 'sources':
           return update((m) => ({ ...m, sources: event.sources }));
@@ -553,6 +553,8 @@ export function useTextStream(path: string) {
   const client = useQueryClient();
   const [text, setText] = useState('');
   const [sources, setSources] = useState<Source[] | null>(null);
+  const [steps, setSteps] = useState<{ step: ResearchStep; details: string[] }[]>([]);
+  const [check, setCheck] = useState<{ claims: number; doubts: Doubt[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const controller = useRef<AbortController | null>(null);
@@ -568,12 +570,16 @@ export function useTextStream(path: string) {
     });
     setText('');
     setSources(null);
+    setSteps([]);
+    setCheck(null);
     setError(null);
     setBusy(true);
     try {
       for await (const event of api.stream(path, body, abort.signal)) {
         if (event.type === 'delta') batch.push(event.text);
         else if (event.type === 'sources' && live()) setSources(event.sources);
+        else if (event.type === 'step' && live()) setSteps((list) => [...list, { step: event.step, details: event.details }]);
+        else if (event.type === 'check' && live()) setCheck({ claims: event.claims, doubts: event.doubts });
         else if (event.type === 'error') throw new ApiError(0, event.code);
       }
     } catch (e) {
@@ -586,7 +592,45 @@ export function useTextStream(path: string) {
   }, [api, client, path]);
 
   const stop = useCallback(() => controller.current?.abort(), []);
-  return { text, setText, sources, busy, error, start, stop };
+  return { text, setText, sources, steps, check, busy, error, start, stop };
+}
+
+export const useGitHub = read<GitHubStatus>('github', '/v1/github');
+/** Connecting a GitHub account: the person types a short code on github.com while this waits for the answer. */
+export function useGitHubConnect() {
+  const api = useApi();
+  const client = useQueryClient();
+  const [code, setCode] = useState<GitHubCode | null>(null);
+  const [ended, setEnded] = useState<'expired' | 'denied' | null>(null);
+  const connect = useSend(async (a, _: void) => {
+    setEnded(null);
+    setCode(await a.post<GitHubCode>('/v1/github/connect'));
+  }, []);
+  const disconnect = useSend((a, _: void) => a.del('/v1/github'), ['github']);
+  useEffect(() => {
+    if (!code) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const until = Date.now() + code.expires_in * 1000;
+    const ask = async () => {
+      // One lost request is no reason to give up.
+      const { state } = await api.post<{ state: 'waiting' | 'expired' | 'denied' | 'connected' }>('/v1/github/finish', { handle: code.handle }).catch(() => ({ state: 'waiting' as const }));
+      if (!live) return;
+      if (state === 'waiting' && Date.now() < until) {
+        timer = setTimeout(() => void ask(), code.interval * 1000);
+        return;
+      }
+      setCode(null);
+      if (state === 'connected') void client.invalidateQueries({ queryKey: ['github'] });
+      else setEnded(state === 'denied' ? 'denied' : 'expired');
+    };
+    timer = setTimeout(() => void ask(), code.interval * 1000);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [api, client, code]);
+  return { code, ended, connect, disconnect, cancel: () => setCode(null) };
 }
 
 /** Clears one account's data from memory before another signs in. */

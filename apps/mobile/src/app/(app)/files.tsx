@@ -1,10 +1,10 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, View } from 'react-native';
-import { formatBytes, formatMoment, type Attachment } from '@whsto/core';
+import { formatBytes, formatMoment, isTable, LOCALES, localeNames, type Attachment } from '@whsto/core';
 import { useApi, useFiles, useRemove, useUploadFile } from '@whsto/core/react';
 import { useExtraction } from '@/components/chat-menu';
-import { ExternalLink, FileText, ListPlus, Trash2, Upload } from '@/components/icons';
+import { Check, ExternalLink, Files as FilesIcon, FileText, ListPlus, Trash2, Upload } from '@/components/icons';
 import { Btn, Confirm, Empty, ErrorState, Forward, Item, Row, Screen, Sheet, Skeleton, Txt, useToast } from '@/components/ui';
 import { setPendingChat } from '@/lib/pending-chat';
 import { pickFiles } from '@/lib/pick';
@@ -20,6 +20,8 @@ export default function Files() {
   const extraction = useExtraction();
   const [uploading, setUploading] = useState<string | null>(null);
   const [selected, setSelected] = useState<Attachment | null>(null);
+  /** The files ticked for a comparison, or null when nobody is choosing. */
+  const [compared, setCompared] = useState<Attachment[] | null>(null);
   const [deleting, setDeleting] = useState<Attachment | null>(null);
   const add = async () => {
     try {
@@ -32,9 +34,9 @@ export default function Files() {
     }
     setUploading(null);
   };
-  const ask = (file: Attachment, content: string) => () => {
+  const ask = (chosen: Attachment | Attachment[], content: string) => () => {
     setSelected(null);
-    setPendingChat({ content, attachments: [file], send: content !== '' });
+    setPendingChat({ content, attachments: [chosen].flat(), send: content !== '' });
     router.push('/chat');
   };
   const open = async (file: Attachment) => {
@@ -44,15 +46,30 @@ export default function Files() {
       toast.error(e);
     }
   };
-  const usable = selected && (selected.kind === 'image' || selected.status === 'ready' || selected.mime === 'application/pdf');
+  const canUse = (f: Attachment) => f.kind === 'image' || f.status === 'ready' || f.mime === 'application/pdf';
+  const usable = selected && canUse(selected);
+  const tick = (f: Attachment) => {
+    if (!compared || !canUse(f)) return;
+    if (compared.some((x) => x.id === f.id)) setCompared(compared.filter((x) => x.id !== f.id));
+    else if (compared.length < 5) setCompared([...compared, f]);
+  };
   return (
     <Screen back title={t('files.title')} body={t('files.body')}>
       <Btn variant="primary" icon={Upload} title={uploading ? t('files.uploading', { name: uploading }) : t('files.upload')} busy={uploading !== null} onPress={() => void add()} />
+      {compared ? (
+        <View style={{ gap: 10 }}>
+          <Txt c="muted">{t('files.compare_pick')}</Txt>
+          <Row>
+            <Btn variant="primary" title={t('files.compare_go', { n: compared.length })} disabled={compared.length < 2} onPress={ask(compared, t('files.compare_prompt'))} />
+            <Btn title={t('common.cancel')} onPress={() => setCompared(null)} />
+          </Row>
+        </View>
+      ) : files.items.length > 1 ? <Btn icon={FilesIcon} title={t('files.compare')} onPress={() => setCompared([])} /> : null}
       {files.isPending ? <Skeleton /> : files.error && !files.items.length ? <ErrorState error={files.error} retry={() => void files.refetch()} />
         : !files.items.length ? <Empty title={t('files.empty_title')} body={t('files.empty_body')} /> : (
           <View>{files.items.map((f, i) => (
-            <Item key={f.id} last={i === files.items.length - 1} onPress={() => setSelected(f)} label={f.name}>
-              <FileText size={22} color={p.muted} />
+            <Item key={f.id} last={i === files.items.length - 1} onPress={() => (compared ? tick(f) : setSelected(f))} label={f.name}>
+              {compared?.some((x) => x.id === f.id) ? <Check size={22} color={p.violet} /> : <FileText size={22} color={p.muted} />}
               <View style={{ flex: 1 }}>
                 <Txt w={500} numberOfLines={1}>{f.name}</Txt>
                 <Row style={{ columnGap: 14, rowGap: 0 }}>
@@ -72,6 +89,8 @@ export default function Files() {
               <Btn title={t('files.summary')} onPress={ask(selected, t('files.summary_prompt'))} />
               <Btn title={t('files.info')} onPress={ask(selected, t('files.info_prompt'))} />
               <Btn title={t('files.report')} onPress={ask(selected, t('files.report_prompt'))} />
+              {isTable(selected) ? <Btn title={t('files.table')} onPress={ask(selected, t('files.table_prompt'))} /> : null}
+              {selected.kind === 'document' ? LOCALES.map((l) => <Btn key={l} title={t('files.translate', { language: localeNames[l] })} onPress={ask(selected, t('files.translate_prompt', { language: localeNames[l] }))} />) : null}
             </>
           ) : null}
           {selected.kind === 'document' && selected.status === 'ready' ? <Btn icon={ListPlus} title={t('chat.extract')} busy={extraction.busyId === selected.id} onPress={() => { extraction.run('files', selected.id); setSelected(null); }} /> : null}

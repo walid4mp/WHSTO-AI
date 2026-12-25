@@ -32,6 +32,15 @@ export function createMock(): ProviderAdapter {
         yield { type: 'text', text: JSON.stringify({ lines: [{ who: 'whsto', text: 'Simulated hello', act: 'greet' }, { who: 'luna', text: 'Simulated answer', act: null }, { who: 'stranger', text: 'Not in the family', act: 'fly' }, { who: 'zizo', text: 'Simulated joke', act: 'laugh' }] }) };
         return;
       }
+      const shape = (request.jsonSchema?.properties ?? {}) as object;
+      if ('queries' in shape) {
+        yield { type: 'text', text: JSON.stringify({ queries: asked.includes('found so far') ? ['simulated follow-up'] : ['simulated first query', 'simulated second query'] }) };
+        return;
+      }
+      if ('doubts' in shape) {
+        yield { type: 'text', text: JSON.stringify({ doubts: [{ claim: 1, reason: 'Simulated doubt' }, { claim: 99, reason: 'No such claim' }] }) };
+        return;
+      }
       if (request.jsonSchema) {
         yield { type: 'text', text: JSON.stringify({ items: [{ kind: 'task', title: 'Simulated task', notes: '', when: null, priority: 'medium' }] }) };
         return;
@@ -49,11 +58,21 @@ export function createMock(): ProviderAdapter {
         yield { type: 'tool', name };
         await request.onTool?.(name, input);
       }
+      const results: string[] = [];
+      const callTool = async (name: string, input: unknown) => (await request.onTool?.(name, input)) ?? '';
 
       if (asked.includes('good news')) {
         yield { type: 'text', text: 'Simulated answer. Congratulations! 🥳' };
         return;
       }
+
+      const link = /https?:\/\/\S+/.exec(asked)?.[0];
+      if (has('read_page') && link && !link.includes('github.com')) results.push(await callTool('read_page', { url: link }));
+      if (has('ask_table') && asked.includes('total')) results.push(await callTool('ask_table', { file: 'table', operation: 'describe' }));
+      if (has('github_files') && link) results.push(await callTool('github_files', { repo: /github\.com\/([\w.-]+\/[\w.-]+)/.exec(link)?.[1] }));
+      if (has('github_comment') && asked.includes('comment')) await callTool('github_comment', { repo: /github\.com\/([\w.-]+\/[\w.-]+)/.exec(asked)?.[1], number: 7, body: 'Simulated review.' });
+      for (const result of results) yield { type: 'text', text: `Tool result:\n\n> ${result.slice(0, 600).replace(/\n+/g, '\n> ')}\n\n` };
+      if (/number="1"|\[1\]/.test(text)) yield { type: 'text', text: 'Simulated claim from the first source [1]. Simulated claim without a real source [9].\n\n' };
 
       const images = last.parts.filter((p) => p.type === 'image').length;
       const answer = [

@@ -72,3 +72,4 @@ export { default as Captions } from 'lucide-react-native/icons/captions';
 export { default as Shirt } from 'lucide-react-native/icons/shirt';
 export { default as Minus } from 'lucide-react-native/icons/minus';
 export { default as MessagesSquare } from 'lucide-react-native/icons/messages-square';
+export { default as CodeXml } from 'lucide-react-native/icons/code-xml';

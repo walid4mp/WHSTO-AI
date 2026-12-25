@@ -42,6 +42,9 @@ export async function takePhoto(): Promise<Picked[] | null> {
 const DOCUMENTS = [
   'application/pdf', 'text/plain', 'text/csv', 'text/comma-separated-values', 'text/markdown', 'image/png', 'image/jpeg', 'image/webp', 'image/gif',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  // Source code: phones name these types differently, and the server looks at the content anyway.
+  'text/*', 'application/json', 'application/xml', 'application/javascript', 'application/sql', 'application/x-sh', 'application/octet-stream',
 ];
 export async function pickFiles(type: string | string[] = DOCUMENTS, multiple = true): Promise<Picked[]> {
   const result = await DocumentPicker.getDocumentAsync({ type, multiple, copyToCacheDirectory: true });

@@ -6,6 +6,7 @@ import { Image, Platform, Share, View } from 'react-native';
 import { authErrorKey, errorKey, formatMoment, type MessageKey, type Profile } from '@whsto/core';
 import { uploadForm, useApi, useProfile, useRemove, useSend, useSessions, useUpdateProfile } from '@whsto/core/react';
 import { EmailField, LanguageChoice, PasswordField } from '@/components/auth';
+import { GitHubSection } from '@/components/github';
 import { Download, LogOut, Trash2, Upload } from '@/components/icons';
 import { Btn, Choice, Input, Item, QueryView, Row, Screen, Sheet, SheetActions, Toggle, Txt, useToast } from '@/components/ui';
 import { forgetDevice } from '@/lib/notifications';
@@ -77,6 +78,7 @@ function Sections({ profile }: { profile: Profile }) {
         <Toggle label={t('settings.notifications')} value={toggled('notifications_enabled')} onChange={(v) => update.mutate({ notifications_enabled: v }, { onError: toast.error })} />
         <Toggle label={t('memory.enable')} value={toggled('memory_enabled')} onChange={(v) => update.mutate({ memory_enabled: v }, { onError: toast.error })} />
       </Section>
+      <GitHubSection wrap={Section} />
       <Section title={t('settings.privacy')}>
         <Txt c="muted">{t('settings.privacy_body')}</Txt>
         <Btn icon={Download} title={t('settings.export')} busy={exporting.isPending} onPress={() => exporting.mutate(undefined, { onError: toast.error })} />

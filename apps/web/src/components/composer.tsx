@@ -8,7 +8,7 @@ import { prepareFile } from '@/lib/browser';
 import { usePreferences } from '@/lib/preferences';
 import { ModePicker } from './mode-picker';
 import { ReactionPicker } from './reactions';
-import { IconButton, useToast } from './ui';
+import { Button, IconButton, useToast } from './ui';
 
 const MAX_ATTACHMENTS = 8;
 interface Item { key: string; name: string; preview: string | null; attachment: Attachment | null }
@@ -44,6 +44,34 @@ export function useAttachments(initial: Attachment[] = []) {
   const uploading = items.some((x) => !x.attachment);
   const ready = items.flatMap((x) => (x.attachment ? [x.attachment] : []));
   return { items, add, remove, clear, uploading, ready };
+}
+
+type Attachments = ReturnType<typeof useAttachments>;
+export function AttachmentList({ files }: { files: Attachments }) {
+  const { t } = usePreferences();
+  if (!files.items.length) return null;
+  return (
+    <ul className="attachments">
+      {files.items.map((x) => (
+        <li key={x.key} className="attachment">
+          {!x.attachment ? <span className="spinner" role="status" aria-label={t('files.uploading', { name: x.name })} /> : x.preview ? <img src={x.preview} alt="" /> : <FileText size={18} aria-hidden="true" />}
+          <bdi className="truncate">{x.name}</bdi>
+          <IconButton label={t('chat.remove_file', { name: x.name })} icon={X} size={16} onClick={() => files.remove(x.key)} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+/** A button that adds files, for pages without the chat's composer. */
+export function AttachButton({ files, accept = FILE_ACCEPT }: { files: Attachments; accept?: string }) {
+  const { t } = usePreferences();
+  const picker = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <input ref={picker} type="file" hidden multiple accept={accept} data-testid="attach-input" onChange={(e) => { if (e.target.files) void files.add([...e.target.files]); e.target.value = ''; }} />
+      <Button icon={Paperclip} onClick={() => picker.current?.click()}>{t('chat.attach')}</Button>
+    </>
+  );
 }
 
 export function useDrop(onFiles: (files: FileList) => void) {
@@ -131,17 +159,7 @@ export function Composer({ onSend, busy = false, onStop, large, placeholder, ini
 
   return (
     <form className={large ? 'composer composer-large' : 'composer'} {...drop} onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      {files.items.length ? (
-        <ul className="attachments">
-          {files.items.map((x) => (
-            <li key={x.key} className="attachment">
-              {!x.attachment ? <span className="spinner" role="status" aria-label={t('files.uploading', { name: x.name })} /> : x.preview ? <img src={x.preview} alt="" /> : <FileText size={18} aria-hidden="true" />}
-              <bdi className="truncate">{x.name}</bdi>
-              <IconButton label={t('chat.remove_file', { name: x.name })} icon={X} size={16} onClick={() => files.remove(x.key)} />
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <AttachmentList files={files} />
       <textarea
         ref={input} rows={1} dir={text ? 'auto' : undefined} value={text} placeholder={placeholder} aria-label={placeholder} maxLength={32_000}
         onChange={(e) => setText(e.target.value)} onPaste={paste}

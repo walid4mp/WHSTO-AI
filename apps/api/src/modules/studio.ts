@@ -5,7 +5,10 @@ import type { SearchResult, TextEvent } from '../ai/types.ts';
 import { aiRateLimit, callContext, consume, release } from '../context.ts';
 import { AppError } from '../errors.ts';
 import { openStream } from '../sse.ts';
-import { searchSystem, studioSystem } from './prompts.ts';
+import { linksIn } from '../research/page.ts';
+import { research } from '../research/engine.ts';
+import { ok } from '../db.ts';
+import { studioSystem } from './prompts.ts';
 
 const clean = (text: string) => text.replace(/<\/?search_results>/gi, '');
 
@@ -23,7 +26,7 @@ export async function studioRoutes(app: FastifyInstance) {
   /** Runs a one-shot answer as a stream and gives quota back if nothing was produced. */
   async function respond(
     request: FastifyRequest, reply: FastifyReply, task: string, kind: UsageKind,
-    run: (ctx: CallContext, send: (event: StreamEvent) => void) => Promise<AsyncGenerator<TextEvent, unknown> | null>,
+    run: (ctx: CallContext, send: (event: StreamEvent) => void) => Promise<AsyncGenerator<TextEvent, unknown> | void>,
   ) {
     await consume(app, request.user.id, kind);
     const ctx = callContext(request, reply, task);
@@ -31,7 +34,7 @@ export async function studioRoutes(app: FastifyInstance) {
     let produced = false;
     try {
       const answer = await run(ctx, (event) => {
-        produced = true;
+        if (event.type !== 'step') produced = true;
         stream.send(event);
       });
       if (answer) {
@@ -64,16 +67,16 @@ export async function studioRoutes(app: FastifyInstance) {
 
   app.post('/search', aiRateLimit, async (request, reply) => {
     const body = searchRequestSchema.parse(request.body);
-    if (!await ai.can('search') || !await ai.can('text')) throw new AppError(503, 'ai_unavailable');
-    await respond(request, reply, 'search', 'search', async (ctx, send) => {
-      const result = await ai.search(body.query, ctx);
-      send({ type: 'sources', sources: result.hits });
-      if (!result.hits.length) return null;
-      return ai.streamText({
-        system: searchSystem(body.locale, new Date().toISOString().slice(0, 10)),
-        messages: [{ role: 'user', parts: [{ type: 'text', text: `${formatHits(result)}\n\nQuestion: ${body.query}` }] }],
-        maxTokens: 8000, effort: 'low', signal: ctx.signal,
-      }, { ...ctx, task: 'search_summary' }, { tier: 'smart' });
-    });
+    if (!await ai.can('text')) throw new AppError(503, 'ai_unavailable');
+    const ids = [...new Set(body.attachment_ids)];
+    // Named pages and files can be read without a search provider.
+    if ((body.depth === 'deep' || (!ids.length && !linksIn(body.query).length)) && !await ai.can('search')) throw new AppError(503, 'ai_unavailable');
+    const files = ids.length ? ok(await request.user.db.from('attachments').select('id, name, extracted_text, created_at').in('id', ids)) : [];
+    if (files.length !== ids.length) throw new AppError(404, 'not_found');
+    if (files.some((f) => !f.extracted_text)) throw new AppError(422, 'file_unreadable');
+    await respond(request, reply, 'search', 'search', (ctx, send) => research(app, ctx, {
+      query: body.query, depth: body.depth, period: body.period, locale: body.locale,
+      files: files.map((f) => ({ id: f.id as string, name: f.name as string, text: f.extracted_text as string, created_at: f.created_at as string })),
+    }, send));
   });
 }

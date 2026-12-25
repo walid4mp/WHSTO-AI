@@ -1,5 +1,5 @@
 import type { FastifyBaseLogger } from 'fastify';
-import type { Voice } from '@whsto/core';
+import type { Period, Voice } from '@whsto/core';
 import type { Line } from '../media/audio.ts';
 import type { Config } from '../config.ts';
 import { ok, type Db } from '../db.ts';
@@ -297,7 +297,7 @@ export class AiRouter {
   embed(texts: string[], ctx: CallContext): Promise<number[][]> {
     return this.once('embeddings', ctx, (a, r, u) => a.embed!(r.model, texts, u, ctx.signal));
   }
-  search(query: string, ctx: CallContext): Promise<SearchResult> {
-    return this.once('search', ctx, (a, r, u) => a.search!(r.model, query, u, ctx.signal));
+  search(query: string, ctx: CallContext, period: Period = 'any'): Promise<SearchResult> {
+    return this.once('search', ctx, (a, r, u) => a.search!(r.model, query, u, ctx.signal, period));
   }
 }

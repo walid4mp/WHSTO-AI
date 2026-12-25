@@ -63,7 +63,19 @@ export interface Source {
   url: string;
   snippet: string;
   published_at: string | null;
+  /** What sort of site it is on. Missing on answers from before this was recorded. */
+  kind?: SourceKind;
+  /** Whether the answer cites it. */
+  cited?: boolean;
 }
+export const SOURCE_KINDS = ['official', 'academic', 'reference', 'news', 'web', 'community', 'file'] as const;
+export type SourceKind = (typeof SOURCE_KINDS)[number];
+export const RESEARCH_STEPS = ['plan', 'search', 'read', 'write', 'check'] as const;
+export type ResearchStep = (typeof RESEARCH_STEPS)[number];
+export interface GitHubStatus { available: boolean; login: string | null }
+export interface GitHubCode { handle: string; code: string; url: string; expires_in: number; interval: number }
+/** A sentence that its own sources do not clearly support. */
+export interface Doubt { claim: string; reason: string }
 export interface Attachment {
   id: string;
   name: string;
@@ -151,6 +163,8 @@ export type StreamEvent =
   | { type: 'delta'; text: string }
   | { type: 'tool'; name: string }
   | { type: 'sources'; sources: Source[] }
+  | { type: 'step'; step: ResearchStep; details: string[] }
+  | { type: 'check'; claims: number; doubts: Doubt[] }
   | { type: 'action'; action: ActionProposal }
   | { type: 'title'; title: string }
   | { type: 'done'; status: Message['status'] }

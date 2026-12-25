@@ -362,11 +362,25 @@ const tests = {
     await button(page, 'Search').click();
     await text(page, 'Sources').waitFor();
     await shot(page, 'search');
+    await page.getByRole('radio', { name: 'Deep research' }).click();
+    await button(page, 'Search').click();
+    await text(page, 'Checking claims against the sources').waitFor({ timeout: 60_000 });
+    await text(page, 'Check these yourself: the sources may not say this').waitFor({ timeout: 60_000 });
+    await shot(page, 'search-deep');
+
+    await page.goto(`${WEB}/code`);
+    await page.getByRole('radio', { name: 'Fix an error' }).click();
+    await page.getByRole('textbox').first().fill('const a = ;');
+    await shot(page, 'code');
+    await button(page, 'Ask in a chat').click();
+    await page.waitForURL('**/chat');
+    await button(page, 'Regenerate').waitFor();
 
     await page.goto(`${WEB}/files`);
     await choose(page, 'Upload files', { name: 'budget.csv', mimeType: 'text/csv', buffer: Buffer.from('item,cost\nrent,900\nfood,300\n') });
     await button(page, 'budget.csv').click();
     await shot(page, 'file-sheet');
+    await button(page, 'Analyze the table').waitFor();
     await button(page, 'Summarize').click();
     await page.waitForURL('**/chat');
     await button(page, 'Regenerate').waitFor();

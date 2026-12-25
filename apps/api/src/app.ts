@@ -25,8 +25,11 @@ import { recordRoutes } from './modules/records.ts';
 import { studioRoutes } from './modules/studio.ts';
 import { usageRoutes } from './modules/usage.ts';
 import { voiceRoutes } from './modules/voice.ts';
+import { githubRoutes } from './modules/github.ts';
+import { GitHub } from './research/github.ts';
+import { createPageReader, type PageReader } from './research/page.ts';
 
-export async function buildApp(config: Config, overrides: { adapters?: Map<string, ProviderAdapter> } = {}): Promise<FastifyInstance> {
+export async function buildApp(config: Config, overrides: { adapters?: Map<string, ProviderAdapter>; readPage?: PageReader; github?: GitHub } = {}): Promise<FastifyInstance> {
   const app = Fastify({
     logger: config.NODE_ENV === 'test' ? { level: 'silent' } : {
       level: config.LOG_LEVEL,
@@ -39,7 +42,7 @@ export async function buildApp(config: Config, overrides: { adapters?: Map<strin
   });
   const admin = createAdminDb(config);
   const ai = new AiRouter(admin, overrides.adapters ?? createAdapters(config), app.log);
-  app.decorate('services', { config, admin, ai });
+  app.decorate('services', { config, admin, ai, readPage: overrides.readPage ?? createPageReader(), github: overrides.github ?? new GitHub(config, admin) });
   app.decorateRequest('user');
 
   app.setErrorHandler((error: Error & { statusCode?: number; code?: string }, request, reply) => {
@@ -78,7 +81,7 @@ export async function buildApp(config: Config, overrides: { adapters?: Map<strin
       registerAuth(secured);
       for (const routes of [
         accountRoutes, conversationRoutes, chatRoutes, fileRoutes, mediaRoutes, recordRoutes,
-        actionRoutes, studioRoutes, voiceRoutes, characterRoutes, usageRoutes, adminRoutes,
+        actionRoutes, studioRoutes, voiceRoutes, characterRoutes, usageRoutes, adminRoutes, githubRoutes,
       ]) await secured.register(routes);
     });
   }, { prefix: '/v1' });

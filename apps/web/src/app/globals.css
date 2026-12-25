@@ -255,9 +255,18 @@
   @keyframes travel { from { offset-distance: 0%; } to { offset-distance: 100%; } }
   .sources { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
   .source { display: grid; gap: 2px; padding: 10px 14px; border-radius: var(--radius-md); background: var(--surface); color: var(--text); text-decoration: none; font-size: 14px; }
-  .source:hover { background: var(--raised); }
+  a.source:hover { background: var(--raised); }
   .source b { font-weight: 500; }
   .source small { color: var(--muted); font-size: var(--type-caption); }
+  .source .cited { color: var(--text); font-weight: 500; }
+  .steps { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+  .steps li { display: grid; grid-template-columns: 22px 1fr; gap: 2px 10px; align-items: center; color: var(--muted); font-size: 15px; }
+  .steps li[data-now] { color: var(--text); font-weight: 500; }
+  .steps li small { grid-column: 2; font-weight: 400; color: var(--muted); font-size: var(--type-caption); overflow-wrap: anywhere; }
+  .doubts { display: grid; gap: 10px; padding: 14px 16px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--gold) 12%, transparent); }
+  .doubts ul { margin: 0; padding-inline-start: 20px; display: grid; gap: 8px; }
+  .source-input { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 14px; line-height: 1.6; }
+  .device-code { font-size: 28px; font-weight: 600; letter-spacing: 0.08em; user-select: all; }
 
   /* Rendered Markdown. Each block picks its own direction, so mixed Arabic and Latin text reads correctly. */
   .prose { overflow-wrap: anywhere; line-height: 1.75; }

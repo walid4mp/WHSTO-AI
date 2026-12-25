@@ -10,7 +10,7 @@ const params = z.object({ id: z.uuid() });
 const DECISION_STATUS: Record<string, number> = { not_found: 404, action_already_decided: 409, action_changed: 409, action_expired: 410 };
 
 export async function actionRoutes(app: FastifyInstance) {
-  const { admin } = app.services;
+  const { admin, github } = app.services;
 
   app.get('/actions', async ({ user, query }) => {
     const { status, before } = z.object({ status: z.enum(['pending', 'decided']).default('pending'), before: z.iso.datetime({ offset: true }).optional() }).parse(query);
@@ -49,9 +49,19 @@ export async function actionRoutes(app: FastifyInstance) {
     const body = decisionSchema.parse(request.body);
     const result = ok(await admin.rpc('decide_action', {
       p_user: request.user.id, p_proposal: id, p_hash: body.payload_hash, p_decision: body.decision,
-    })) as { error?: string };
+    })) as { error?: string; type?: string; payload?: { recipient: string; body: string } };
     if (result.error === 'not_found') throw notFound();
     if (result.error) throw new AppError(DECISION_STATUS[result.error] ?? 409, result.error);
+    if (result.type === 'github_comment') {
+      let done: { url: string } | null = null;
+      try {
+        done = await github.comment(request.user.id, result.payload!.recipient, result.payload!.body);
+        ok(await admin.from('action_proposals').update({ status: 'executed', result: done }).eq('id', id).select('id'));
+      } catch (error) {
+        request.log.warn({ err: error, action: id }, 'comment was not posted');
+      }
+      ok(await admin.from('action_logs').insert({ proposal_id: id, user_id: request.user.id, event: done ? 'executed' : 'failed', payload_hash: body.payload_hash, detail: done ?? {} }).select('id'));
+    }
     request.log.info({ action: id, decision: body.decision, user: request.user.id }, 'action decided');
     return ok(await request.user.db.from('action_proposals').select(PROPOSAL_COLUMNS).eq('id', id).single());
   });

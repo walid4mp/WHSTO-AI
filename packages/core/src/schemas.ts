@@ -107,6 +107,11 @@ export const actionPayloads = {
     subject: z.string().trim().max(200).default(''),
     body: z.string().trim().min(1).max(20_000),
   }),
+  github_comment: z.strictObject({
+    /** owner/name#number */
+    recipient: z.string().trim().regex(/^[\w.-]{1,100}\/[\w.-]{1,100}#\d{1,9}$/),
+    body: z.string().trim().min(1).max(20_000),
+  }),
 } as const;
 export type ActionType = keyof typeof actionPayloads;
 /** Every detail of an action, in the order people read it before approving. */
@@ -115,6 +120,7 @@ export const ACTION_FIELDS = {
   create_reminder: ['title', 'remind_at', 'recurrence', 'timezone'],
   save_memory: ['content'],
   draft_message: ['recipient', 'subject', 'body'],
+  github_comment: ['recipient', 'body'],
 } as const satisfies Record<ActionType, readonly string[]>;
 export type ActionField = (typeof ACTION_FIELDS)[ActionType][number];
 export const ACTION_TYPES = Object.keys(actionPayloads) as ActionType[];
@@ -143,7 +149,21 @@ export const studioRequestSchema = z.strictObject({
   language: localeSchema,
 });
 
-export const searchRequestSchema = z.strictObject({ query: z.string().trim().min(2).max(400), locale: localeSchema });
+export const DEPTHS = ['fast', 'deep'] as const;
+/** How old a page may be. */
+export const PERIODS = ['any', 'day', 'week', 'month', 'year'] as const;
+export type Depth = (typeof DEPTHS)[number];
+export type Period = (typeof PERIODS)[number];
+/** The most searches one deep question uses. */
+export const DEEP_SEARCHES = 6;
+export const searchRequestSchema = z.strictObject({
+  query: z.string().trim().min(2).max(2000),
+  /** A quick answer from one search, or several searches, whole pages and a check of the citations. */
+  depth: z.enum(DEPTHS).default('fast'),
+  period: z.enum(PERIODS).default('any'),
+  attachment_ids: z.array(z.uuid()).max(5).default([]),
+  locale: localeSchema,
+});
 export const speakRequestSchema = z.strictObject({
   text: z.string().trim().min(1).max(4000),
   /** Someone of the character's family, and the feeling to say it with. */
@@ -159,5 +179,10 @@ export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 /** Vision models reject larger images; clients resize before uploading. */
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
-export const FILE_ACCEPT = '.pdf,.docx,.xlsx,.csv,.txt,.md,.png,.jpg,.jpeg,.webp,.gif';
+/** Source code that can be added as a file. It is read as text and never run. */
+export const CODE_EXTENSIONS = ['js', 'jsx', 'ts', 'tsx', 'mjs', 'py', 'java', 'kt', 'swift', 'c', 'h', 'cpp', 'hpp', 'cs', 'go', 'rs', 'rb', 'php', 'dart', 'sql', 'sh', 'html', 'css', 'json', 'xml', 'yaml', 'yml', 'toml', 'log', 'diff', 'patch'] as const;
+export const FILE_ACCEPT = `.pdf,.docx,.xlsx,.pptx,.csv,.txt,.md,.png,.jpg,.jpeg,.webp,.gif,${CODE_EXTENSIONS.map((e) => `.${e}`).join(',')}`;
+/** Files whose sums the server can calculate exactly. */
+export const TABLE_TYPES = ['text/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
+export const isTable = (file: { mime: string }) => TABLE_TYPES.includes(file.mime);
 export const IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif';

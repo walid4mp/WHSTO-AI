@@ -8,10 +8,10 @@ Errors look like `{ "error": { "code": "usage_limit", "details": {} } }`. Codes 
 |---|---|
 | 400 | `validation`, `image_small`, `no_sound`, `no_speech` |
 | 401, 403 | `unauthorized`, `password`, `forbidden` (role too low), `suspended` |
-| 404, 409, 410 | `not_found`, `duplicate`, `action_changed`, `action_already_decided`, `action_expired`, `last_owner`, `media_not_ready` |
-| 413, 415 | `file_size`, `image_size`, `file_type` |
+| 404, 409, 410 | `not_found`, `github_not_found`, `github_not_connected`, `duplicate`, `action_changed`, `action_already_decided`, `action_expired`, `last_owner`, `media_not_ready` |
+| 413, 415, 422 | `file_size`, `image_size`, `file_type`; `page_unreadable`, `file_unreadable` |
 | 429 | `usage_limit` (daily or monthly), `rate_limited` (too fast), `media_busy` (three already running) |
-| 502, 503 | `ai_failed`, `ai_refused`, `ai_unavailable`, `budget` |
+| 502, 503 | `github_failed`, `github_limit`, `github_unavailable`, `ai_failed`, `ai_refused`, `ai_unavailable`, `budget` |
 
 ## Endpoints
 
@@ -37,7 +37,10 @@ Errors look like `{ "error": { "code": "usage_limit", "details": {} } }`. Codes 
 | `GET /actions?status=pending\|decided`, `PATCH /actions/:id` | List, edit |
 | `POST /actions/:id/decision` | `{ decision, payload_hash }` |
 | `GET /actions/:id/logs` | Audit log |
-| `POST /studio`, `POST /search` | Event streams |
+| `POST /studio` | Event stream |
+| `POST /search` | Event stream. `depth` is `fast` (one search) or `deep` (plans, reads, compares, checks; up to 6 searches, each counted). `period`, and up to 5 `attachment_ids`. A fast question that names pages or files reads only those |
+| `GET, DELETE /github` | Whether accounts can be connected, and the connected one; disconnect |
+| `POST /github/connect`, `POST /github/finish` | A code to type on github.com; ask again until `state` is not `waiting` |
 | `POST /voice/transcribe` | Multipart `audio`, 10 MB |
 | `POST /voice/speak` | Audio for up to 4,000 characters, in the voice, pitch and speed of the user's settings. `who` reads as a relative, `mood` as a feeling |
 | `POST /character/family-talk` | A short conversation of the virtual family about a `topic`. Costs one message. Every speaker and movement comes from the fixed list |
@@ -52,7 +55,7 @@ Errors look like `{ "error": { "code": "usage_limit", "details": {} } }`. Codes 
 | `DELETE /media/:id` | Delete both copies |
 | `GET /usage` | Limits, use and reset times |
 
-`POST /chat` also takes `mode`: `balanced`, `fast`, `smart`, `research`, `creative` or `coding`.
+`POST /chat` also takes `mode`: `balanced`, `fast`, `smart`, `research`, `creative` or `coding`. The model gets reading tools only when there is something to read: `read_page` for addresses the user wrote or a search found, `ask_table` for attached CSV and Excel files, and `github_*` for repositories whose address the user wrote.
 
 ### Administration
 
@@ -82,7 +85,9 @@ Each event is `data: <json>` with a `type`:
 | `start` | Conversation and message ids (chat only) |
 | `delta` | More answer text |
 | `tool` | The model started using a tool, by name |
-| `sources` | The full source list so far |
+| `sources` | The full source list so far. At the end each has `cited` |
+| `step` | Where a search is: `plan`, `search`, `read`, `write`, `check`, with its searches or pages |
+| `check` | After deep research: how many claims cite a source, and the doubtful ones |
 | `action` | A proposal to show |
 | `title` | The conversation's new title |
 | `done`, `error` | The end, with status or code |

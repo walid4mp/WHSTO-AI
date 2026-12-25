@@ -26,6 +26,7 @@ Postgres on Supabase. Migrations are in `supabase/migrations`; apply them with `
 | `memories`, `tasks`, `reminders`, `documents` | The user's own content | Full, own rows |
 | `notifications` | In-app notices | Read; mark as read |
 | `push_tokens` | Phones to notify | None |
+| `github_connections` | A connected GitHub account and its encrypted tokens | None |
 | `action_proposals`, `action_approvals`, `action_logs` | Proposal, decision, audit trail | Read |
 | `media` | Pictures, videos and sounds people made. The path of the unmarked original is hidden by a column grant | Read, own rows |
 | `user_access`, `audit_logs` | Roles and suspensions; who changed what | None |

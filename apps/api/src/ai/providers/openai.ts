@@ -2,7 +2,7 @@ import OpenAI, { toFile } from 'openai';
 import type { ChatCompletionContentPart, ChatCompletionMessageParam, ChatCompletionTool } from 'openai/resources/chat/completions';
 import { AiError, type ListedModel, type ProviderAdapter } from '../types.ts';
 
-const MAX_TOOL_TURNS = 6;
+const MAX_TOOL_TURNS = 10;
 /** Provider lists mix chat models with others, told apart only by name. */
 const NOT_CHAT = /embed|whisper|tts|audio|speech|transcribe|realtime|image|imagen|veo|lyria|sora|dall-e|moderation|guard|aqa|rerank|orpheus/i;
 
@@ -76,7 +76,8 @@ export function createOpenAi(apiKey: string, { id = 'openai', baseURL, retries =
           // Compatible services generally only know the older name.
           ...(effort && request.effort ? { reasoning_effort: request.effort } : {}),
           ...(baseURL ? { max_tokens: Math.min(request.maxTokens, maxTokens) } : { max_completion_tokens: request.maxTokens }),
-          ...(tools.length ? { tools } : {}),
+          // The last turn must be an answer.
+          ...(tools.length ? { tools, ...(turn === MAX_TOOL_TURNS - 1 ? { tool_choice: 'none' as const } : {}) } : {}),
           ...(request.jsonSchema
             ? { response_format: { type: 'json_schema' as const, json_schema: { name: 'result', strict: true, schema: request.jsonSchema } } }
             : {}),

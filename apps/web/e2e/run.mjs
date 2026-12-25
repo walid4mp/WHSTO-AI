@@ -10,6 +10,9 @@ const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
+/** Set SHOTS to a folder to keep pictures of the pages. */
+const shot = async (page, name) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true }); };
+
 const tests = {
   async 'onboarding, sign-up with an emailed code, log out, log in'({ page }) {
     const email = `e2e-${crypto.randomUUID()}@example.com`;
@@ -470,6 +473,20 @@ const tests = {
     await page.goto(`${WEB}/files`);
     await page.getByTestId('files-input').setInputFiles({ name: 'fake.pdf', mimeType: 'application/pdf', buffer: Buffer.from('MZ not a pdf') });
     await page.getByText("This file type isn't supported.").waitFor();
+    await page.getByTestId('files-input').setInputFiles({ name: 'other.txt', mimeType: 'text/plain', buffer: Buffer.from('Submit the budget on 14 March.') });
+    await page.getByRole('button', { name: /other\.txt/ }).waitFor();
+    await page.getByRole('button', { name: 'Compare files' }).click();
+    assert.ok(await page.getByRole('button', { name: 'Compare 0 files' }).isDisabled());
+    await page.getByRole('checkbox', { name: 'notes.txt' }).check();
+    await page.getByRole('checkbox', { name: 'other.txt' }).check();
+    await page.getByRole('button', { name: 'Compare 2 files' }).click();
+    await page.waitForURL(at('chat?c='));
+    for (const name of ['notes.txt', 'other.txt']) await page.locator('.bubble').getByText(name).waitFor();
+    await answered(page);
+    await page.goto(`${WEB}/files`);
+    await page.locator('li', { hasText: 'other.txt' }).getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('button', { name: /other\.txt/ }).waitFor({ state: 'detached' });
     await page.getByRole('button', { name: /notes\.txt/ }).click();
     await page.getByRole('button', { name: 'Summarize' }).click();
     await page.waitForURL(at('chat?c='));
@@ -529,6 +546,56 @@ const tests = {
     await page.getByRole('main').getByRole('button', { name: 'Search' }).click();
     assert.equal(await page.locator('.source').first().getAttribute('href'), 'https://example.com/one');
     await page.getByText('No date given').waitFor();
+    await page.getByText('Used in the answer').waitFor();
+    assert.ok(!(await page.locator('.prose').first().innerText()).includes('[9]'), 'an invented citation is removed');
+    await shot(page, 'search-fast');
+  },
+
+  async 'deep research: steps, own file, claims to check'({ page }) {
+    await signedIn(page);
+    await page.goto(`${WEB}/search`);
+    await page.getByTestId('attach-input').setInputFiles({ name: 'sales.csv', mimeType: 'text/csv', buffer: Buffer.from('City,Amount\nOran,10\nAlger,32\n') });
+    await page.getByText('sales.csv').waitFor();
+    await page.getByText('Deep research', { exact: true }).click();
+    await page.getByText(/Uses up to 6 searches\./).waitFor();
+    await page.getByLabel('Published').selectOption({ label: 'Last year' });
+    await page.getByLabel('What do you want to know?').fill('Is solar power growing?');
+    await page.getByRole('main').getByRole('button', { name: 'Search' }).click();
+    await page.getByText('Check these yourself').waitFor({ timeout: 60_000 });
+    const steps = await page.locator('.steps li').allInnerTexts();
+    assert.deepEqual(steps.map((s) => s.split('\n')[0].trim()), ['Planning the search', 'Searching', 'Searching', 'Reading pages', 'Writing the answer', 'Checking claims against the sources']);
+    await page.locator('.source', { hasText: 'Your file' }).getByText('sales.csv').waitFor();
+    await shot(page, 'search-deep');
+    await fits(page, 'deep research');
+  },
+
+  async 'code: ask about pasted code, and connect GitHub'({ page }) {
+    await signedIn(page);
+    await page.goto(`${WEB}/code`);
+    await page.getByText('Review', { exact: true }).click();
+    assert.ok(await page.getByRole('button', { name: 'Ask in a chat' }).isDisabled());
+    await page.getByLabel('Code or GitHub address').fill('const a = 1;');
+    await shot(page, 'code');
+    await page.getByRole('button', { name: 'Ask in a chat' }).click();
+    await page.waitForURL(at('chat?c='));
+    await answered(page);
+    await page.locator('.bubble').getByText('Review this code.').waitFor();
+    // GitHub itself is not reached in this test: its answers are written here.
+    let login = null;
+    let asked = 0;
+    await page.route('**/v1/github', (route) => (route.request().method() === 'DELETE' ? (login = null, route.fulfill({ status: 204 })) : route.fulfill({ json: { available: true, login } })));
+    await page.route('**/v1/github/connect', (route) => route.fulfill({ json: { handle: 'h', code: 'ABCD-1234', url: 'https://github.com/login/device', expires_in: 900, interval: 1 } }));
+    await page.route('**/v1/github/finish', (route) => {
+      if (++asked > 1) login = 'octo';
+      return route.fulfill({ json: { state: login ? 'connected' : 'waiting', login } });
+    });
+    await page.goto(`${WEB}/settings`);
+    await page.getByRole('button', { name: 'Connect GitHub' }).click();
+    await page.getByRole('dialog').getByText('ABCD-1234').waitFor();
+    await shot(page, 'github');
+    await page.getByText('Connected as octo').waitFor();
+    await page.getByRole('button', { name: 'Disconnect' }).click();
+    await page.getByRole('button', { name: 'Connect GitHub' }).waitFor();
   },
 
   async 'memory, usage, sessions, export and account deletion'({ page }) {
@@ -580,7 +647,7 @@ const tests = {
     await page.locator('.welcome-copy').waitFor();
     await fits(page, '/welcome');
     await signedIn(page, { locale: 'ar', name: 'لينا' });
-    for (const path of ['/home', '/chat', '/chats', '/voice', '/vision', '/files', '/memory', '/studio', '/studio?tool=email', '/create', '/character', '/tasks', '/reminders', '/search', '/actions', '/usage', '/settings', '/menu']) {
+    for (const path of ['/home', '/chat', '/chats', '/voice', '/vision', '/files', '/memory', '/studio', '/studio?tool=email', '/create', '/character', '/tasks', '/reminders', '/search', '/code', '/actions', '/usage', '/settings', '/menu']) {
       await page.goto(WEB + path);
       await page.locator('main h1').first().waitFor();
       await page.waitForLoadState('networkidle');

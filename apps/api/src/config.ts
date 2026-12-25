@@ -27,6 +27,8 @@ const schema = z.object({
   /** Both are needed for Workers AI pictures. */
   CLOUDFLARE_API_TOKEN: optional,
   CLOUDFLARE_ACCOUNT_ID: optional,
+  /** Client ID of a GitHub App with device flow. Lets people connect their own account to read private repositories. */
+  GITHUB_APP_CLIENT_ID: optional,
   /** Built-in simulator for development and tests. Refused in production. */
   AI_MOCK: flag,
 

@@ -72,8 +72,12 @@ export async function buildHistory(services: Services, db: Db, conversationId: s
   const canReadPdf = await ai.can('text', { pdf: true });
   const canSee = await ai.can('text', { vision: true });
   let textBudget = MAX_FILE_CHARS;
+  // Files sent together share the space, the shortest first, so none of them is left out of a comparison.
+  const together = new Map(messages.flatMap((m, i) => m.attachments.map((f) => [f.id, i] as const)));
+  const length = (id: string) => (rows.find((r) => r.id === id)?.extracted_text as string | null)?.length ?? 0;
+  unique.sort((a, b) => together.get(b.id)! - together.get(a.id)! || length(a.id) - length(b.id));
   let images = 0;
-  for (const file of unique) {
+  for (const [i, file] of unique.entries()) {
     const row = rows.find((r) => r.id === file.id);
     if (!row) continue;
     const label = `<file name="${escapeAttribute(file.name)}">`;
@@ -86,7 +90,8 @@ export async function buildHistory(services: Services, db: Db, conversationId: s
       if (!canSee || ++images > MAX_IMAGES) parts.set(file.id, { type: 'text', text: `${label}An image that is not shown to you.</file>` });
       else parts.set(file.id, { type: 'image', mime: file.mime, data: await download() });
     } else if (row.extracted_text) {
-      const passage = await selectPassages({ id: file.id, text: row.extracted_text }, question, Math.max(2000, textBudget),
+      const sharing = unique.slice(i).filter((f) => together.get(f.id) === together.get(file.id) && length(f.id)).length;
+      const passage = await selectPassages({ id: file.id, text: row.extracted_text }, question, Math.max(2000, Math.floor(textBudget / sharing)),
         canEmbed ? (texts) => ai.embed(texts, { ...ctx, task: 'embed' }) : undefined);
       textBudget -= passage.text.length;
       const note = passage.partial ? '[Long file: only the passages closest to the question are included.]\n' : '';

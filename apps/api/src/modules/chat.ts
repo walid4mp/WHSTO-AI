@@ -1,6 +1,5 @@
 import type { FastifyInstance } from 'fastify';
 import { characterOrder, chatRequestSchema, orderReply, randomReaction, reactionPlan, reactionReply, readCharacter, type ActionType, type Conversation, type Message, type Mode, type Source } from '@whsto/core';
-import type { ToolSpec } from '../ai/types.ts';
 import { aiRateLimit, callContext, consume, release } from '../context.ts';
 import { ok } from '../db.ts';
 import { AppError } from '../errors.ts';
@@ -8,18 +7,12 @@ import { openStream } from '../sse.ts';
 import { actionTools, propose, toPayload } from './action-tools.ts';
 import { buildHistory } from './history.ts';
 import { chatSystem, TITLE_SYSTEM } from './prompts.ts';
-import { formatHits } from './studio.ts';
+import { citationFilter } from '../research/citations.ts';
+import { readingTools } from './chat-tools.ts';
 
 const MAX_OUTPUT = 16_000;
 const MAX_PROPOSALS = 8;
-const MAX_SEARCHES = 3;
 const CONVERSATION = 'id, title, created_at, updated_at';
-
-const searchTool: ToolSpec = {
-  name: 'web_search',
-  description: 'Search the web. Returns numbered results with titles, dates and extracts.',
-  schema: { properties: { query: { type: 'string', description: 'What to search for' } }, required: ['query'] },
-};
 
 const MODE = {
   fast: { tier: 'fast', effort: 'low' }, balanced: { tier: 'smart', effort: 'medium' }, smart: { tier: 'smart', effort: 'high' },
@@ -122,34 +115,16 @@ export async function chatRoutes(app: FastifyInstance) {
 
     let content = '';
     let proposals = 0;
-    let searches = 0;
-    const sources: Source[] = [];
     const saved: Partial<Message> = { status: 'complete', error_code: null };
 
+    let used = new Set<number>();
+    let tools: Awaited<ReturnType<typeof readingTools>> | undefined;
     const runTool = async (name: string, input: unknown): Promise<string> => {
-      if (name === 'web_search') {
-        const query = String((input as { query?: unknown } | null)?.query ?? '').slice(0, 400).trim();
-        if (!query) return 'The query was empty.';
-        if (++searches > MAX_SEARCHES) return 'No more searches are allowed for this message. Answer with what you have.';
-        try {
-          await consume(app, user.id, 'search');
-        } catch {
-          return 'The user has reached their web search limit. Say so, and answer without searching.';
-        }
-        try {
-          const result = await ai.search(query, { ...ctx, task: 'search' });
-          const text = formatHits(result, sources.length);
-          sources.push(...result.hits);
-          stream.send({ type: 'sources', sources });
-          return text;
-        } catch {
-          await release(app, user.id, 'search');
-          return 'The search failed. Tell the user you could not check the web.';
-        }
-      }
+      if (tools?.has(name)) return tools.run(name, input);
       if (!(name in actionTools)) return 'Unknown tool.';
       if (++proposals > MAX_PROPOSALS) return 'Too many proposals in one message.';
       const type = name as ActionType;
+      if (type === 'github_comment' && !tools?.repos.has(String((input as { repo?: unknown } | null)?.repo).toLowerCase())) return 'Only for a repository the user gave the address of.';
       try {
         const payload = toPayload(type, input, body.timezone);
         const action = await propose(admin, {
@@ -167,13 +142,22 @@ export async function chatRoutes(app: FastifyInstance) {
       const memories = profile.memory_enabled
         ? ok(await db.from('memories').select('content').order('created_at').limit(100)).map((m) => m.content as string)
         : [];
-      const tools = Object.values(actionTools).filter((t) => profile.memory_enabled || t.name !== 'save_memory');
+      const reading = tools = await readingTools(app, db, conversationId, ctx, { search, onSources: (found) => stream.send({ type: 'sources', sources: found }) });
+      const connected = reading.github && await app.services.github.connection(user.id) !== null;
+      const actions = Object.values(actionTools).filter((t) => (profile.memory_enabled || t.name !== 'save_memory') && (connected || t.name !== 'github_comment'));
       const messages = await buildHistory(app.services, db, conversationId, body.timezone, ctx);
       const answer = ai.streamText({
-        system: chatSystem({ name: profile.display_name, locale: body.locale, memories, voice: body.voice, search, mode: body.mode }),
+        system: chatSystem({ name: profile.display_name, locale: body.locale, memories, voice: body.voice, search, mode: body.mode, tables: reading.tables, pages: reading.pages, github: reading.github }),
         messages, maxTokens: MAX_OUTPUT, effort: way.effort,
-        tools: search ? [...tools, searchTool] : tools, onTool: runTool, signal: ctx.signal,
+        tools: [...actions, ...reading.specs], onTool: runTool, signal: ctx.signal,
       }, ctx, { tier: way.tier, strength: body.voice ? 'voice' : body.mode, pdf: messages.some((m) => m.parts.some((p) => p.type === 'pdf')) });
+      const filter = citationFilter(() => reading.sources.length);
+      const write = (text: string) => {
+        if (!text) return;
+        content += text;
+        stream.send({ type: 'delta', text });
+      };
+      used = filter.used;
       for (;;) {
         const { done, value } = await answer.next();
         if (done) {
@@ -189,10 +173,10 @@ export async function chatRoutes(app: FastifyInstance) {
           }
           stream.send({ type: 'tool', name: value.name });
         } else {
-          content += value.text;
-          stream.send({ type: 'delta', text: value.text });
+          write(reading.sources.length ? filter.push(value.text) : value.text);
         }
       }
+      write(filter.end());
       if (!content.trim() && !proposals) throw new AppError(502, 'ai_failed');
     } catch (error) {
       if (ctx.signal.aborted) saved.status = 'stopped';
@@ -204,6 +188,8 @@ export async function chatRoutes(app: FastifyInstance) {
       }
     }
 
+    const sources: Source[] = (tools?.sources ?? []).map((s, i) => ({ ...s, cited: used.has(i + 1) }));
+    if (sources.length) stream.send({ type: 'sources', sources });
     const { error } = await admin.from('messages').update({ ...saved, content: content.trim(), sources }).eq('id', assistant.id).eq('user_id', user.id);
     if (error) request.log.error({ err: error }, 'could not save the answer');
     await Promise.race([titled, new Promise((resolve) => setTimeout(resolve, 4000).unref())]);

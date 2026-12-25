@@ -8,3 +8,4 @@ export * from './format.ts';
 export * from './i18n/index.ts';
 export * from './reactions.ts';
 export * from './character.ts';
+export * from './code.ts';

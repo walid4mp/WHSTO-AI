@@ -44,13 +44,17 @@ flowchart LR
 6. The final text, sources and status are saved. If the client disconnects, the model call is cancelled and the partial answer is kept.
 7. If the provider fails before writing anything, the next route is tried. If all fail, the message is given back to the quota.
 
+## A search
+
+`research/engine.ts`. A fast answer uses one search and its extracts. Deep research plans two to four searches, looks for gaps and searches again, reads the best pages, writes, then asks a model which claims the cited sources do not support. Results from all searches are merged by `rank.ts`: repeats and copies go, and closeness to the question, kind of site, date and agreement between searches decide the order. `citations.ts` removes any citation whose number has no source while the answer streams. The kind of a site is a rule about its address, not a judgement of the page.
+
 ## An action
 
-`proposed → (edited) → approved → executed`, or `rejected`, `failed`, expired after 7 days. The database computes a hash of the details. An approval carries the hash the user saw, and `decide_action` refuses it if the details have changed. Decision, execution and log entries share one transaction.
+`proposed → (edited) → approved → executed`, or `rejected`, `failed`, expired after 7 days. The database computes a hash of the details. An approval carries the hash the user saw, and `decide_action` refuses it if the details have changed. Decision, execution and log entries share one transaction. A GitHub comment cannot, so it is recorded as failed until GitHub confirms it, and is never sent twice.
 
 ## Files
 
-Type is decided from content. Text is extracted in a worker thread with a 30-second limit and capped at 400,000 characters. A PDF without readable text, such as a scan, is sent as pages to a model that can read them, up to 10 MB.
+Type is decided from content. Text, slides with their notes, and web pages are extracted in a worker thread with a 30-second limit and capped at 400,000 characters. A PDF without readable text, such as a scan, is sent as pages to a model that can read them, up to 10 MB.
 
 ## Failure behaviour
 

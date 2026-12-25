@@ -4,9 +4,11 @@ import type { Config } from './config.ts';
 import type { Db } from './db.ts';
 import { ok } from './db.ts';
 import { AppError } from './errors.ts';
+import type { PageReader } from './research/page.ts';
+import type { GitHub } from './research/github.ts';
 import type { Role, UsageKind } from '@whsto/core';
 
-export interface Services { config: Config; admin: Db; ai: AiRouter }
+export interface Services { config: Config; admin: Db; ai: AiRouter; readPage: PageReader; github: GitHub }
 export interface User { id: string; email: string; role: Role; db: Db; token: string }
 
 declare module 'fastify' {
