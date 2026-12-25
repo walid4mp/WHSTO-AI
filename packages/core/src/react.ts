@@ -8,6 +8,7 @@ import type {
   AdminModels, AdminOverview, AdminSettings, AdminUser, AdminUserDetail, AuditEntry, Mode, ModelTest, ModelUpdate, Role,
 } from './admin.ts';
 import { ApiError } from './api.ts';
+import type { ImageRequest, ImageStyle, ImageTool, Media, Ratio } from './media.ts';
 import { uuid } from './format.ts';
 import { reactionIn, reactionInAnswer, type ReactionId } from './reactions.ts';
 import type {
@@ -47,7 +48,7 @@ export const useDocuments = read<Doc[]>('documents', '/v1/documents');
 export const useUsage = read<Usage>('usage', '/v1/usage');
 export const useNotifications = read<AppNotification[]>('notifications', '/v1/notifications', { refetchInterval: 45_000 });
 
-function usePaged<T>(key: readonly unknown[], path: string) {
+function usePaged<T>(key: readonly unknown[], path: string, every?: (items: T[]) => number | false) {
   const api = useApi();
   const query = useInfiniteQuery({
     queryKey: key,
@@ -56,6 +57,7 @@ function usePaged<T>(key: readonly unknown[], path: string) {
       api.get<Page<T>>(path + (pageParam ? `${path.includes('?') ? '&' : '?'}before=${encodeURIComponent(pageParam)}` : ''), signal),
     getNextPageParam: (last) => last.next,
     placeholderData: keepPreviousData,
+    ...(every ? { refetchInterval: (q: { state: { data?: unknown } }) => every((q.state.data as InfiniteData<Page<T>> | undefined)?.pages.flatMap((p) => p.items) ?? []) } : {}),
   });
   return { ...query, items: (query.data as InfiniteData<Page<T>> | undefined)?.pages.flatMap((p) => p.items) ?? [] };
 }
@@ -66,6 +68,34 @@ export const useActions = (status: 'pending' | 'decided') => usePaged<ActionProp
 export function useActionLogs(id: string, enabled: boolean) {
   const api = useApi();
   return useQuery({ queryKey: ['action-logs', id], enabled, queryFn: () => api.get<ActionLog[]>(`/v1/actions/${id}/logs`) });
+}
+
+// ───────── Creations ─────────
+/** Looks again every few seconds while something is still being made. */
+export const useMedia = (kind: Media['kind']) => usePaged<Media>(['media', kind], `/v1/media?kind=${kind}`, (items) => items.some((m) => m.status === 'running') && 2500);
+export const useCreateImage = () => useSend((api, body: ImageRequest) => api.post<Media>('/v1/media/images', body), ['media', 'usage']);
+export const useDeleteMedia = () => useSend((api, id: string) => api.del(`/v1/media/${id}`), ['media']);
+export const mediaLink = (api: Api, id: string, purpose: 'download' | 'share') => api.get<{ url: string; mime: string }>(`/v1/media/${id}/link?purpose=${purpose}`);
+
+export interface ImageSource { from: 'media' | 'file'; id: string; url: string | null }
+/** The image form, the same on the web and the phone. */
+export function useImageForm() {
+  const { data: can } = useCapabilities();
+  const create = useCreateImage();
+  const [form, setForm] = useState({ tool: null as ImageTool | null, prompt: '', style: 'none' as ImageStyle, ratio: '1:1' as Ratio, source: null as ImageSource | null });
+  const tools: ImageTool[] = [
+    ...(can?.image ? ['generate'] as const : []), ...(can?.image_edit ? ['edit', 'variation'] as const : []),
+    ...(can?.image_cutout ? ['background'] as const : []), 'enlarge',
+  ];
+  const tool = form.tool && tools.includes(form.tool) ? form.tool : tools[0]!;
+  const uses = { source: tool !== 'generate', prompt: tool !== 'background' && tool !== 'enlarge', style: tool !== 'background' && tool !== 'enlarge', ratio: tool === 'generate' };
+  const needsPrompt = tool === 'generate' || tool === 'edit';
+  const ready = !create.isPending && (!uses.source || !!form.source) && (!needsPrompt || form.prompt.trim().length > 0);
+  const start = () => create.mutateAsync({
+    tool, prompt: uses.prompt ? form.prompt.trim() : '', style: uses.style ? form.style : 'none', ratio: form.ratio,
+    source: uses.source && form.source ? { from: form.source.from, id: form.source.id } : null,
+  });
+  return { can, tools, tool, uses, form, set: (change: Partial<typeof form>) => setForm((f) => ({ ...f, ...change })), ready, busy: create.isPending, start };
 }
 
 // ───────── Administration ─────────

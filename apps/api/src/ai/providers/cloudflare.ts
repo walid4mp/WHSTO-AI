@@ -1,0 +1,35 @@
+import sharp from 'sharp';
+import { AiError, type ProviderAdapter } from '../types.ts';
+
+interface Answer { success?: boolean; result?: { image?: string }; errors?: { code?: number; message?: string }[] }
+
+/** Cloudflare Workers AI over its REST API. */
+export function createCloudflare(token: string, account: string, base = 'https://api.cloudflare.com/client/v4'): ProviderAdapter {
+  return {
+    id: 'cloudflare',
+    englishOnly: true,
+    async image(model, { prompt, images, width, height }, _usage, signal) {
+      // The FLUX.2 models take a form, with pictures of at most 512 pixels; the older one takes JSON and makes squares.
+      const form = model.includes('flux-2');
+      let body: FormData | string;
+      if (form) {
+        body = new FormData();
+        body.append('prompt', prompt);
+        body.append('width', String(width));
+        body.append('height', String(height));
+        for (const [i, image] of images.entries()) {
+          const small = await sharp(image).resize(512, 512, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
+          body.append(`input_image_${i}`, new Blob([new Uint8Array(small)], { type: 'image/png' }), `${i}.png`);
+        }
+      } else body = JSON.stringify({ prompt: prompt.slice(0, 2048), steps: 6 });
+      const response = await fetch(`${base}/accounts/${account}/ai/run/${model}`, {
+        method: 'POST', body, signal, headers: { authorization: `Bearer ${token}`, ...(form ? {} : { 'content-type': 'application/json' }) },
+      });
+      const answer = await response.json().catch(() => ({})) as Answer;
+      const image = answer.result?.image;
+      if (response.ok && image) return Buffer.from(image, 'base64');
+      const problem = answer.errors?.map((e) => `${e.code ?? ''} ${e.message ?? ''}`).join('; ') ?? '';
+      throw new AiError(/nsfw|flagged|safety|moderat/i.test(problem) ? 'ai_refused' : 'ai_failed', `Cloudflare answered ${response.status}: ${problem.slice(0, 300)}`);
+    },
+  };
+}

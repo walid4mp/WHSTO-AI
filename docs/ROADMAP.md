@@ -13,7 +13,6 @@
 ## Next
 
 - Two-factor sign-in, and sign-in with Google and Apple.
-- An admin page for limits, models and cost, now changed with SQL.
 - Answer ratings, and a small evaluation set per language to compare models.
 - Browser push notifications. Web reminders currently appear only while a tab is open.
 - Shared rate limits, when the API runs on several instances.

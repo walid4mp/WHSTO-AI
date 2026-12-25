@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { ProviderAdapter } from '../types.ts';
+import sharp from 'sharp';
+import { AiError, type ProviderAdapter } from '../types.ts';
 
 /**
  * Simulator for development and tests. It never pretends to be a model: every answer says it is
@@ -11,6 +12,7 @@ export function createMock(): ProviderAdapter {
   return {
     id: 'mock',
     nativePdf: true,
+    transparent: true,
 
     async *streamText(_model, request, usage) {
       const last = request.messages.at(-1)!;
@@ -56,6 +58,15 @@ export function createMock(): ProviderAdapter {
         usage.output += 3;
         yield { type: 'text', text: piece };
       }
+    },
+
+    async image(_model, { prompt, images, width, height, transparent }, _usage, signal) {
+      if (prompt.includes('simulate-fail')) throw new Error('Simulated provider failure');
+      if (prompt.includes('simulate-refusal')) throw new AiError('ai_refused');
+      await sleep(prompt.includes('slow') ? 3000 : 50, undefined, { signal });
+      if (images[0]) return sharp(images[0]).tint('#8f7bff').toBuffer();
+      const background = transparent ? '' : `<rect width="100%" height="100%" fill="hsl(${prompt.length * 37 % 360} 60% 55%)"/>`;
+      return sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${background}<circle cx="50%" cy="45%" r="22%" fill="#ffd166"/></svg>`)).png().toBuffer();
     },
 
     async transcribe() {

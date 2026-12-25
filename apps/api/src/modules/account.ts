@@ -8,10 +8,11 @@ import { strictRateLimit, type User } from '../context.ts';
 import { ok, type Db } from '../db.ts';
 import { AppError, notFound } from '../errors.ts';
 import { detectFile } from '../files/detect.ts';
+import { MEDIA_COLUMNS } from './media.ts';
 
 const COLUMNS = 'id, display_name, avatar_path, locale, theme, timezone, memory_enabled, notifications_enabled';
 const EXPORTED = ['profiles', 'conversations', 'messages', 'attachments', 'memories', 'tasks', 'reminders',
-  'documents', 'action_proposals', 'action_logs', 'usage_records'];
+  'documents', 'action_proposals', 'action_logs', 'usage_records', 'media'];
 
 async function removeFolder(db: Db, bucket: string, folder: string) {
   for (;;) {
@@ -73,7 +74,7 @@ export async function accountRoutes(app: FastifyInstance) {
     const tables = await Promise.all(EXPORTED.map(async (table) => {
       const rows: unknown[] = [];
       for (let from = 0; ; from += 1000) {
-        const page = ok(await user.db.from(table).select('*').order('created_at').range(from, from + 999));
+        const page = ok(await user.db.from(table).select(table === 'media' ? MEDIA_COLUMNS : '*').order('created_at').range(from, from + 999));
         rows.push(...page);
         if (page.length < 1000) return [table, rows] as const;
       }
@@ -93,8 +94,7 @@ export async function accountRoutes(app: FastifyInstance) {
       if (!others.length) throw new AppError(409, 'last_owner');
     }
     // Files first: database rows cascade with the account, stored objects do not.
-    await removeFolder(admin, 'attachments', user.id);
-    await removeFolder(admin, 'avatars', user.id);
+    for (const bucket of ['attachments', 'avatars', 'media', 'originals']) await removeFolder(admin, bucket, user.id);
     const removed = await admin.auth.admin.deleteUser(user.id);
     if (removed.error) throw removed.error;
     forgetUser(user.id);

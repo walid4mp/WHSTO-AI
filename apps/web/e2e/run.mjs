@@ -1,6 +1,7 @@
 // Browser tests against the real stack: local Supabase, the API with its AI simulator, and the built web app.
 // Usage: npm run build:web && npm run test:e2e [-- name-filter]
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { admin, API, at, createUser, loadPlaywright, mailedCode, makeOwner, PASSWORD, startStack, supabaseEnv, WEB } from './stack.mjs';
 
 const supabase = supabaseEnv();
@@ -139,6 +140,49 @@ const tests = {
     await main.getByRole('switch', { name: 'Allow paid models' }).waitFor();
     await tab('Trail');
     for (const text of ['Changed a role', 'Suspended an account', 'Restored an account', 'Changed a limit', 'Changed a model']) await main.getByText(text).first().waitFor();
+  },
+
+  async 'create: make, change, enlarge, save, share and delete a picture'({ page }) {
+    await signedIn(page);
+    await page.goto(`${WEB}/create`);
+    const main = page.getByRole('main');
+    await main.getByText('What you make appears here').waitFor();
+    await main.getByLabel('Describe the picture').fill('A calm sea');
+    await main.getByText('16:9').click();
+    await main.getByRole('button', { name: 'Create', exact: true }).click();
+    const first = main.getByRole('button', { name: 'A calm sea' });
+    await first.locator('img').waitFor({ timeout: 20_000 });
+    await first.click();
+    const dialog = page.getByRole('dialog').first();
+    await dialog.getByText('1344 × 768 pixels').waitFor();
+    // The picture really loads under the page's security policy.
+    await page.waitForFunction(() => document.querySelector('dialog .creation img')?.naturalWidth === 1344);
+    const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Save' }).click()]);
+    assert.match(download.suggestedFilename(), /^whsto-ai-.*\.jpg$/);
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await dialog.getByRole('button', { name: 'Share' }).click();
+    await page.getByText('Link copied.').waitFor();
+    assert.equal((await fetch(await page.evaluate(() => navigator.clipboard.readText()))).status, 200);
+    await dialog.getByRole('button', { name: 'Start from this' }).click();
+    await main.getByLabel('What should change?').fill('Make it stormy');
+    await main.getByRole('button', { name: 'Create', exact: true }).click();
+    await main.getByRole('button', { name: 'Make it stormy' }).locator('img').waitFor({ timeout: 20_000 });
+    await main.getByText('Enlarge 2×').click();
+    await main.getByTestId('create-input').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG });
+    await main.getByAltText('Picture to start from').waitFor();
+    await main.getByRole('button', { name: 'Create', exact: true }).click();
+    await page.getByText('That picture is too small').waitFor();
+    await main.getByTestId('create-input').setInputFiles({ name: 'sea.jpg', mimeType: 'image/jpeg', buffer: await readFile(await download.path()) });
+    await main.getByRole('button', { name: 'Create', exact: true }).click();
+    await main.getByRole('button', { name: 'Enlarge 2×' }).locator('img').waitFor({ timeout: 20_000 });
+    await main.getByText('New picture').click();
+    await main.getByLabel('Describe the picture').fill('simulate-refusal');
+    await main.getByRole('button', { name: 'Create', exact: true }).click();
+    await main.getByText('This one did not work').click();
+    await dialog.getByText('The AI declined this request').waitFor();
+    await dialog.getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('dialog').last().getByRole('button', { name: 'Delete' }).click();
+    await main.getByText('This one did not work').waitFor({ state: 'detached' });
   },
 
   async 'answer mode: chosen once, sent with each message, kept'({ page }) {
@@ -430,7 +474,7 @@ const tests = {
     await page.locator('.welcome-copy').waitFor();
     await fits(page, '/welcome');
     await signedIn(page, { locale: 'ar', name: 'لينا' });
-    for (const path of ['/home', '/chat', '/chats', '/voice', '/vision', '/files', '/memory', '/studio', '/studio?tool=email', '/tasks', '/reminders', '/search', '/actions', '/usage', '/settings', '/menu']) {
+    for (const path of ['/home', '/chat', '/chats', '/voice', '/vision', '/files', '/memory', '/studio', '/studio?tool=email', '/create', '/tasks', '/reminders', '/search', '/actions', '/usage', '/settings', '/menu']) {
       await page.goto(WEB + path);
       await page.locator('main h1').first().waitFor();
       await page.waitForLoadState('networkidle');

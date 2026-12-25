@@ -6,11 +6,11 @@ Errors look like `{ "error": { "code": "usage_limit", "details": {} } }`. Codes 
 
 | Status | Codes |
 |---|---|
-| 400 | `validation` |
-| 401, 403 | `unauthorized`, `password` |
-| 404, 409, 410 | `not_found`, `duplicate`, `action_changed`, `action_already_decided`, `action_expired` |
+| 400 | `validation`, `image_small` |
+| 401, 403 | `unauthorized`, `password`, `forbidden` (role too low), `suspended` |
+| 404, 409, 410 | `not_found`, `duplicate`, `action_changed`, `action_already_decided`, `action_expired`, `last_owner`, `media_not_ready` |
 | 413, 415 | `file_size`, `image_size`, `file_type` |
-| 429 | `usage_limit` (daily or monthly), `rate_limited` (too fast) |
+| 429 | `usage_limit` (daily or monthly), `rate_limited` (too fast), `media_busy` (three already running) |
 | 502, 503 | `ai_failed`, `ai_refused`, `ai_unavailable`, `budget` |
 
 ## Endpoints
@@ -42,7 +42,28 @@ Errors look like `{ "error": { "code": "usage_limit", "details": {} } }`. Codes 
 | `POST /voice/speak` | Audio for up to 4,000 characters |
 | `GET /notifications`, `POST /notifications/read` | In-app notices |
 | `POST, DELETE /push-tokens` | Register or forget a phone |
+| `GET /media?kind=image`, `GET /media/:id` | Creations with their state and a private link to the marked file |
+| `POST /media/images` | `generate`, `edit`, `variation`, `background`, `enlarge`. Answers 202; ask again until `status` is not `running` |
+| `GET /media/:id/link?purpose=download\|share` | A link that saves, or one that works for 7 days |
+| `DELETE /media/:id` | Delete both copies |
 | `GET /usage` | Limits, use and reset times |
+
+`POST /chat` also takes `mode`: `balanced`, `fast`, `smart`, `research`, `creative` or `coding`.
+
+### Administration
+
+Each needs a role (`NEEDS` in `packages/core/src/admin.ts`). The database checks the role again and writes the audit entry in the same transaction.
+
+| Method and path | Purpose | Lowest role |
+|---|---|---|
+| `GET /admin/overview` | Use, cost and models | support |
+| `GET /admin/users?q=&role=`, `GET /admin/users/:id` | People and their limits | support |
+| `POST /admin/users/:id/suspension` | Suspend or restore | moderator |
+| `POST /admin/users/:id/limits`, `GET, POST /admin/limits` | Limits | admin |
+| `GET /admin/models`, `PATCH /admin/models/:id` | Model hub. Approval and paid models need super_admin | admin |
+| `POST /admin/models/:id/test`, `POST /admin/providers/:id/models` | Ask a model one word; fetch the provider's list | admin |
+| `GET /admin/audit` | Audit trail | admin |
+| `POST /admin/users/:id/role`, `PATCH /admin/providers/:id`, `POST /admin/settings` | Roles, providers, budget | super_admin |
 
 A multipart upload may send a text field `name` before the file. It replaces the file name, for clients that cannot send one in the header.
 

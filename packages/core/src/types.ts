@@ -5,7 +5,7 @@ export type Locale = (typeof LOCALES)[number];
 export type Priority = (typeof PRIORITIES)[number];
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 export type Recurrence = (typeof RECURRENCES)[number];
-export type UsageKind = 'message' | 'image' | 'file' | 'voice' | 'search';
+export type UsageKind = 'message' | 'image' | 'file' | 'voice' | 'search' | 'create';
 
 export interface Capabilities {
   text: boolean;
@@ -13,6 +13,10 @@ export interface Capabilities {
   stt: boolean;
   tts: boolean;
   search: boolean;
+  /** Making pictures, changing one, and leaving out its background. */
+  image: boolean;
+  image_edit: boolean;
+  image_cutout: boolean;
   /** True when answers come from the built-in test provider instead of a real model. */
   mock: boolean;
 }

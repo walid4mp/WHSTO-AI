@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Usage, UsageKind } from '@whsto/core';
 import { ok } from '../db.ts';
 
-const ORDER: UsageKind[] = ['message', 'image', 'file', 'voice', 'search'];
+const ORDER: UsageKind[] = ['message', 'image', 'file', 'voice', 'search', 'create'];
 
 export async function usageRoutes(app: FastifyInstance) {
   app.get('/usage', async ({ user }): Promise<Usage> => {

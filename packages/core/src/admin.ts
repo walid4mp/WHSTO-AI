@@ -24,7 +24,7 @@ export const STRENGTHS = [...MODES, 'voice'] as const;
 export const roleChangeSchema = z.strictObject({ role: z.enum(ROLES) });
 export const suspensionSchema = z.strictObject({ suspended: z.boolean(), reason: z.string().trim().max(300).default('') });
 const amount = z.number().int().min(0).max(10_000_000);
-export const limitSchema = z.strictObject({ kind: z.enum(['message', 'image', 'file', 'voice', 'search']), daily: amount, monthly: amount });
+export const limitSchema = z.strictObject({ kind: z.enum(['message', 'image', 'file', 'voice', 'search', 'create']), daily: amount, monthly: amount });
 /** Null for both removes a person's own limits. */
 export const userLimitSchema = z.strictObject({ kind: limitSchema.shape.kind, daily: amount.nullable(), monthly: amount.nullable() })
   .refine((l) => (l.daily === null) === (l.monthly === null), 'both or neither');
@@ -61,7 +61,7 @@ export interface AdminOverview {
   models: { provider: string; model: string; calls: number; errors: number; median_ms: number; tokens: number; cost_usd: number }[];
 }
 export interface AdminModel extends Required<Omit<ModelUpdate, 'approved'>> {
-  id: number; provider_id: string; model: string; capability: 'text' | 'stt' | 'tts' | 'embeddings' | 'search';
+  id: number; provider_id: string; model: string; capability: 'text' | 'stt' | 'tts' | 'embeddings' | 'search' | 'image' | 'video';
   approved_at: string | null; last_seen_at: string | null;
   /** Its provider has a key on the server and is switched on. */
   ready: boolean;

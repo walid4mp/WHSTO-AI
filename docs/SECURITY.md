@@ -12,6 +12,9 @@
 | Injected scripts | Answers are rendered without raw HTML. The web uses a nonce-based Content Security Policy; remote images become links so they cannot leak chat text |
 | Prompt injection | Files, pages and search results are marked as data. The model has no direct power: its tools only create proposals |
 | Unwanted actions | Explicit approval bound to a hash of the details, single use, 7-day expiry, append-only log |
+| Abuse of admin power | Roles live in a table no client can read. The API checks the role, then the database function checks it again and writes the audit entry in the same transaction. The trail cannot be edited |
+| Losing the watermark | Drawn into the pixels on the server for every plan and role; there is no switch. Originals sit in a bucket nothing links to. A determined person can still crop or repaint any picture |
+| Surprise charges | Models wait for approval. A paid model needs a price. A request that starts on a free model never moves to a paid one |
 | Runaway cost | Atomic quotas, per-user rate limits, a shared daily budget |
 | Password guessing, email flooding | Supabase Auth limits and code expiry |
 
@@ -29,6 +32,9 @@
 3. Rate limits are per API instance.
 4. No independent penetration test has been done.
 5. `npm audit` reports 8 advisories in production dependencies (6 moderate, 2 high), with no compatible fix available. All come through `react-native-svg` and Expo's build tools. The affected code parses CSS selectors or file patterns, and the app gives it only its own drawings and files.
+
+6. A changed role or suspension can take up to 30 seconds to reach another API instance, because verified tokens are cached.
+7. A deleted picture may stay reachable for up to an hour through a link already given out, from the storage service's cache.
 
 ## Rotating a key
 

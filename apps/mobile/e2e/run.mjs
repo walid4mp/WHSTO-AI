@@ -54,6 +54,27 @@ const tests = {
     await page.waitForURL('**/login');
   },
 
+  async 'create: make a picture, open it, start from it, delete it'(page) {
+    await login(page);
+    await page.goto(`${WEB}/create`);
+    await field(page, 'Describe the picture').fill('A calm sea');
+    await page.getByRole('radio', { name: '9:16' }).click();
+    await button(page, 'Create').click();
+    await page.locator('img[src*="/media/"]').first().waitFor({ state: 'attached', timeout: 20_000 });
+    await fits(page, 'create');
+    await shot(page, 'create');
+    await button(page, 'A calm sea').click();
+    await text(page, '768 × 1344 pixels').waitFor();
+    await shot(page, 'creation');
+    await button(page, 'Start from this').click();
+    await field(page, 'What should change?').fill('Make it stormy');
+    await button(page, 'Create').click();
+    await button(page, 'Make it stormy').click();
+    await button(page, 'Delete').click();
+    await button(page, 'Delete').click();
+    await button(page, 'Make it stormy').waitFor({ state: 'detached' });
+  },
+
   async 'administration and answer mode'(page) {
     const email = await login(page);
     await button(page, 'How to answer: Balanced').click();

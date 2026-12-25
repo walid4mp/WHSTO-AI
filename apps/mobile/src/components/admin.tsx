@@ -200,9 +200,12 @@ function Model({ model: m, provider }: { model: AdminModel; provider: AdminProvi
   const boss = may(useProfile().data?.role, 'approve');
   const change = useChangeModel();
   const test = useTestModel();
-  const [form, setForm] = useState({ priority: String(m.priority), quality: String(m.quality ?? ''), licence: m.licence ?? '', free_quota: m.free_quota ?? '', notes: m.notes ?? '', strengths: m.strengths });
+  const [form, setForm] = useState({ priority: String(m.priority), quality: String(m.quality ?? ''), licence: m.licence ?? '', free_quota: m.free_quota ?? '', notes: m.notes ?? '', strengths: m.strengths,
+    input_usd_per_mtok: String(m.input_usd_per_mtok), output_usd_per_mtok: String(m.output_usd_per_mtok), unit_usd: String(m.unit_usd) });
   const save = (body: Omit<Parameters<typeof change.mutate>[0], 'id'>) => change.mutate({ id: m.id, ...body }, { onSuccess: () => toast.ok(t('common.saved')), onError: toast.error });
   const priority = whole(form.priority);
+  const price = (text: string) => (/^\d{1,6}([.,]\d{1,6})?$/.test(text) ? Number(text.replace(',', '.')) : NaN);
+  const prices = { input_usd_per_mtok: price(form.input_usd_per_mtok), output_usd_per_mtok: price(form.output_usd_per_mtok), unit_usd: price(form.unit_usd) };
   const quality = form.quality ? (/^[1-5]$/.test(form.quality) ? Number(form.quality) : undefined) : null;
   return (
     <>
@@ -214,13 +217,16 @@ function Model({ model: m, provider }: { model: AdminModel; provider: AdminProvi
         : <><Txt>{t('admin.approve_body')}</Txt>{boss ? <Btn variant="primary" title={t('admin.approve')} busy={change.isPending} onPress={() => save({ approved: true })} /> : null}</>}
       <Input label={t('admin.priority')} inputMode="numeric" value={form.priority} onChangeText={(v) => setForm({ ...form, priority: v })} />
       <Input label={t('admin.quality')} inputMode="numeric" value={form.quality} onChangeText={(v) => setForm({ ...form, quality: v })} />
+      {m.billing === 'paid' ? <><Input label={t('admin.input_price')} inputMode="decimal" value={form.input_usd_per_mtok} onChangeText={(v) => setForm({ ...form, input_usd_per_mtok: v })} />
+        <Input label={t('admin.output_price')} inputMode="decimal" value={form.output_usd_per_mtok} onChangeText={(v) => setForm({ ...form, output_usd_per_mtok: v })} />
+        <Input label={t('admin.unit_price')} hint={t('admin.price_hint')} inputMode="decimal" value={form.unit_usd} onChangeText={(v) => setForm({ ...form, unit_usd: v })} /></> : null}
       {m.capability === 'text' ? <View><Txt w={500}>{t('admin.strengths')}</Txt>{STRENGTHS.map((s) => <Toggle key={s} label={t(s === 'voice' ? 'admin.strength_voice' : `mode.${s}`)} value={form.strengths.includes(s)}
         onChange={(on) => setForm({ ...form, strengths: on ? [...form.strengths, s] : form.strengths.filter((x) => x !== s) })} />)}</View> : null}
       <Input label={t('admin.licence')} maxLength={200} value={form.licence} onChangeText={(v) => setForm({ ...form, licence: v })} />
       <Input label={t('admin.free_quota')} maxLength={200} value={form.free_quota} onChangeText={(v) => setForm({ ...form, free_quota: v })} />
       <Input label={t('admin.notes')} multiline maxLength={1000} value={form.notes} onChangeText={(v) => setForm({ ...form, notes: v })} />
-      <Btn variant="primary" title={t('common.save')} busy={change.isPending} disabled={priority === null || priority > 1000 || quality === undefined}
-        onPress={() => save({ priority: priority!, quality: quality!, licence: form.licence || null, free_quota: form.free_quota || null, notes: form.notes || null, strengths: form.strengths })} />
+      <Btn variant="primary" title={t('common.save')} busy={change.isPending} disabled={priority === null || priority > 1000 || quality === undefined || Object.values(prices).some(Number.isNaN)}
+        onPress={() => save({ priority: priority!, quality: quality!, licence: form.licence || null, free_quota: form.free_quota || null, notes: form.notes || null, strengths: form.strengths, ...prices })} />
       {m.capability === 'text' && provider.connected && (m.billing === 'free' || boss) ? (
         <Btn title={t('admin.test')} busy={test.isPending} onPress={() => test.mutate(m.id, {
           onSuccess: (r) => (r.ok ? toast.ok(t('admin.test_ok', { time: (r.latency_ms / 1000).toFixed(1) })) : toast.notice(t('admin.test_failed', { error: r.error ?? '' }))), onError: toast.error,

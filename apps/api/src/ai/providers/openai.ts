@@ -27,6 +27,7 @@ export function createOpenAi(apiKey: string, { id = 'openai', baseURL, retries =
 
   return {
     id,
+    transparent: true,
     ...(patience ? { patience } : {}),
 
     async listModels(signal) {
@@ -150,6 +151,24 @@ export function createOpenAi(apiKey: string, { id = 'openai', baseURL, retries =
     async speak(model, text, signal) {
       const response = await client.audio.speech.create({ model, voice: 'alloy', input: text, response_format: 'mp3' }, { signal });
       return { data: Buffer.from(await response.arrayBuffer()), mime: 'audio/mpeg' };
+    },
+
+    async image(model, { prompt, images, width, height, transparent }, usage, signal) {
+      const size = width === height ? '1024x1024' : width > height ? '1536x1024' : '1024x1536';
+      const common = { model, prompt, size, output_format: 'png' as const, ...(transparent ? { background: 'transparent' as const } : {}) };
+      try {
+        const result = images.length
+          ? await client.images.edit({ ...common, image: await Promise.all(images.map((data, i) => toFile(data, `${i}.png`, { type: 'image/png' }))) }, { signal })
+          : await client.images.generate(common, { signal });
+        usage.input += result.usage?.input_tokens ?? 0;
+        usage.output += result.usage?.output_tokens ?? 0;
+        const data = result.data?.[0]?.b64_json;
+        if (!data) throw new AiError('ai_failed', 'no picture in the answer');
+        return Buffer.from(data, 'base64');
+      } catch (error) {
+        if (error instanceof OpenAI.APIError && /moderation|content_policy|safety/.test(`${error.code} ${error.message}`)) throw new AiError('ai_refused', error.message);
+        throw error;
+      }
     },
 
     async embed(model, texts, usage, signal) {

@@ -47,6 +47,7 @@ docker run -p 4000:4000 --env-file apps/api/.env whsto-api
 | `ANTHROPIC_API_KEY` | واحد على الأقل | النص والصور وPDF والبحث |
 | `OPENAI_API_KEY` | مع السابق | احتياط للنص، ولازم للصوت |
 | `GEMINI_API_KEY`، `GROQ_API_KEY`، `OPENROUTER_API_KEY` | تكفي بدل السابقين | خطط مجانية محدودة، انظر `AI_PROVIDERS.md` |
+| `CLOUDFLARE_API_TOKEN`، `CLOUDFLARE_ACCOUNT_ID` | لا | لإنشاء الصور، ثم وافق على نموذج من صفحة الإدارة. انظر `AI_PROVIDERS.md` |
 | `TAVILY_API_KEY` | لا | مزود بحث بديل |
 | `TRUST_PROXY` | غالباً `1` | عدد الوكلاء أمام الخادم. القيمة الخاطئة تفسد حدود المعدل |
 | `EXPO_ACCESS_TOKEN` | لا | فقط عند تفعيل حماية الإشعارات في Expo |

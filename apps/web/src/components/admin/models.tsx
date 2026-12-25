@@ -71,7 +71,8 @@ function Model({ model: m, provider }: { model: AdminModel; provider: AdminProvi
   const change = useChangeModel();
   const test = useTestModel();
   const text = (key: 'licence' | 'free_quota' | 'notes') => m[key] ?? '';
-  const [form, setForm] = useState({ priority: String(m.priority), quality: String(m.quality ?? ''), licence: text('licence'), free_quota: text('free_quota'), notes: text('notes'), strengths: m.strengths });
+  const [form, setForm] = useState({ priority: String(m.priority), quality: String(m.quality ?? ''), licence: text('licence'), free_quota: text('free_quota'), notes: text('notes'), strengths: m.strengths,
+    input_usd_per_mtok: String(m.input_usd_per_mtok), output_usd_per_mtok: String(m.output_usd_per_mtok), unit_usd: String(m.unit_usd) });
   const save = (body: Omit<Parameters<typeof change.mutate>[0], 'id'>) => change.mutate({ id: m.id, ...body }, { onSuccess: () => toast.ok(t('common.saved')), onError: toast.error });
   const boss = may(role, 'approve');
   return (
@@ -88,12 +89,20 @@ function Model({ model: m, provider }: { model: AdminModel; provider: AdminProvi
       )}
       <form className="form" onSubmit={(e) => {
         e.preventDefault();
-        save({ priority: Number(form.priority), quality: form.quality ? Number(form.quality) : null, licence: form.licence || null, free_quota: form.free_quota || null, notes: form.notes || null, strengths: form.strengths });
+        save({ priority: Number(form.priority), quality: form.quality ? Number(form.quality) : null, licence: form.licence || null, free_quota: form.free_quota || null, notes: form.notes || null, strengths: form.strengths,
+          input_usd_per_mtok: Number(form.input_usd_per_mtok), output_usd_per_mtok: Number(form.output_usd_per_mtok), unit_usd: Number(form.unit_usd) });
       }}>
         <div className="row two">
           <Field label={t('admin.priority')}><input className="input" type="number" min={0} max={1000} required value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} /></Field>
           <Field label={t('admin.quality')}><input className="input" type="number" min={1} max={5} value={form.quality} onChange={(e) => setForm({ ...form, quality: e.target.value })} /></Field>
         </div>
+        {m.billing === 'paid' ? (
+          <div><div className="row two">
+            {([['input_usd_per_mtok', 'admin.input_price'], ['output_usd_per_mtok', 'admin.output_price'], ['unit_usd', 'admin.unit_price']] as const).map(([k, label]) => (
+              <Field key={k} label={t(label)}><input className="input" type="number" min={0} step="any" required value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} /></Field>
+            ))}
+          </div><p className="field-hint">{t('admin.price_hint')}</p></div>
+        ) : null}
         {m.capability === 'text' ? (
           <fieldset className="checks"><legend>{t('admin.strengths')}</legend>
             {STRENGTHS.map((s) => <label key={s}><input type="checkbox" checked={form.strengths.includes(s)} onChange={(e) => setForm({ ...form, strengths: e.target.checked ? [...form.strengths, s] : form.strengths.filter((x) => x !== s) })} /> {t(s === 'voice' ? 'admin.strength_voice' : `mode.${s}`)}</label>)}

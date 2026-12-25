@@ -63,5 +63,7 @@ export { default as Target } from 'lucide-react-native/icons/target';
 export { default as Trash2 } from 'lucide-react-native/icons/trash-2';
 export { default as Upload } from 'lucide-react-native/icons/upload';
 export { default as Volume2 } from 'lucide-react-native/icons/volume-2';
+export { default as WandSparkles } from 'lucide-react-native/icons/wand-sparkles';
+export { default as Share2 } from 'lucide-react-native/icons/share-2';
 export { default as X } from 'lucide-react-native/icons/x';
 export { default as Minimize2 } from 'lucide-react-native/icons/minimize-2';

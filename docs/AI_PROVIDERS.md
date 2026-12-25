@@ -9,11 +9,27 @@ Features ask the router (`apps/api/src/ai/router.ts`) for a capability. The tabl
 | Speech to text | `gpt-4o-mini-transcribe` | none |
 | Text to speech | `gpt-4o-mini-tts` | the device's own voice |
 | Finding passages in long files | `text-embedding-3-small` | keyword matching |
+| Making pictures | none until approved | FLUX.2 klein, FLUX.1 schnell (Cloudflare), GPT Image |
 | Web search | Tavily | Claude's web search, through `claude-haiku-5-5` |
 
 ## Status
 
 On 24 December 2026 the hosted API got real answers from Groq (chat, a proposed reminder, transcription), OpenRouter (chat), `gemini-3.5-flash-lite` (chat, an image, a proposed reminder, titles), and Tavily (search). `gemini-3.8-flash` was over capacity or silent on every try. **Anthropic and OpenAI have not been called for real.** The adapters follow the official SDKs and are tested with recorded responses and a simulator. Model names and prices, OpenAI's and Tavily's above all, must be checked against your account before launch: a wrong name makes the router fall back, and a wrong price makes the budget wrong.
+
+## Choosing a model
+
+- **Approval.** New models wait, switched off, until a super administrator approves them under **Administration > Models**. *Find new models* reads the provider's own list; it never switches anything on.
+- **Modes.** `fast` uses the fast tier; the others prefer models marked as strong in that kind of work, only among models with the same billing.
+- **Free stays free.** If the best working model is free, only free models are tried. Turning off *Allow paid models* removes paid ones everywhere.
+- **Failures.** A model that fails is tried last for three minutes. A refusal is final and is not sent to another company.
+
+## Pictures
+
+Set `CLOUDFLARE_API_TOKEN` (permission *Workers AI: Read*) and `CLOUDFLARE_ACCOUNT_ID`, then approve and switch on a model. The Workers Free plan has a daily allowance; **on Workers Paid, use beyond it is charged**, so keep the account on the free plan. FLUX.2 klein also changes pictures. Removing a background needs an OpenAI image model, which is paid: enter its price from OpenAI's page first.
+
+**No image model has been called for real.** The Cloudflare adapter follows the types in Cloudflare's own package, but the names of the form fields for FLUX.2 (`width`, `height`, `input_image_0`) are from memory: its documentation could not be opened from the build machine. Test it before relying on it.
+
+Descriptions in Arabic and other scripts are translated to English first, because these models read English best.
 
 ## Free plans
 

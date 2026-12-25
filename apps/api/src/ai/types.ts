@@ -25,6 +25,15 @@ export interface SearchHit { title: string; url: string; snippet: string; publis
 /** `notes` holds findings from providers whose raw page text is not readable. */
 export interface SearchResult { hits: SearchHit[]; notes?: string }
 
+export interface ImageCall {
+  prompt: string;
+  /** Pictures to change. Empty when starting from words alone. */
+  images: Buffer[];
+  width: number;
+  height: number;
+  transparent: boolean;
+}
+
 export interface ListedModel {
   model: string;
   display_name?: string | undefined;
@@ -47,16 +56,21 @@ export interface ProviderAdapter {
   readonly nativePdf?: boolean;
   /** Longest wait for the first output while another model is available, in milliseconds. */
   readonly patience?: number;
+  /** Its picture models understand English best, so other languages are translated first. */
+  readonly englishOnly?: boolean;
+  /** Its picture models can leave the background out. */
+  readonly transparent?: boolean;
   streamText?(model: string, request: TextRequest, usage: TokenUsage): AsyncGenerator<TextEvent>;
   transcribe?(model: string, audio: { data: Buffer; name: string; mime: string }, signal: AbortSignal): Promise<string>;
   speak?(model: string, text: string, signal: AbortSignal): Promise<{ data: Buffer; mime: string }>;
   embed?(model: string, texts: string[], usage: TokenUsage, signal: AbortSignal): Promise<number[][]>;
   /** Text models the provider offers now, from its own list. */
   listModels?(signal: AbortSignal): Promise<ListedModel[]>;
+  image?(model: string, call: ImageCall, usage: TokenUsage, signal: AbortSignal): Promise<Buffer>;
   search?(model: string, query: string, usage: TokenUsage, signal: AbortSignal): Promise<SearchResult>;
 }
 
-export type Capability = 'text' | 'stt' | 'tts' | 'embeddings' | 'search';
+export type Capability = 'text' | 'stt' | 'tts' | 'embeddings' | 'search' | 'image' | 'video';
 export interface Route {
   provider: string;
   model: string;

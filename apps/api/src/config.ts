@@ -24,6 +24,9 @@ const schema = z.object({
   GEMINI_API_KEY: optional,
   GROQ_API_KEY: optional,
   OPENROUTER_API_KEY: optional,
+  /** Both are needed for Workers AI pictures. */
+  CLOUDFLARE_API_TOKEN: optional,
+  CLOUDFLARE_ACCOUNT_ID: optional,
   /** Built-in simulator for development and tests. Refused in production. */
   AI_MOCK: flag,
 

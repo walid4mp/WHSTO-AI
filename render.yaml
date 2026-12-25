@@ -22,6 +22,8 @@ services:
       - { key: GEMINI_API_KEY, sync: false }
       - { key: GROQ_API_KEY, sync: false }
       - { key: OPENROUTER_API_KEY, sync: false }
+      - { key: CLOUDFLARE_API_TOKEN, sync: false }
+      - { key: CLOUDFLARE_ACCOUNT_ID, sync: false }
   - type: web
     name: whsto-ai-web
     runtime: docker

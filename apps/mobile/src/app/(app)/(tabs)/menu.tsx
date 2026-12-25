@@ -1,14 +1,14 @@
 import { router, type Href } from 'expo-router';
 import { may, type MessageKey } from '@whsto/core';
 import { useActions, useProfile } from '@whsto/core/react';
-import { Activity, AlarmClock, Brain, Eye, Files, Globe, PenLine, Settings, ShieldCheck, ShieldUser } from '@/components/icons';
+import { Activity, AlarmClock, Brain, Eye, Files, Globe, PenLine, Settings, ShieldCheck, ShieldUser, WandSparkles } from '@/components/icons';
 import { Count, Forward, Item, Screen, Txt, type Icon } from '@/components/ui';
 import { useUi } from '@/lib/preferences';
 import { View } from 'react-native';
 
 const ITEMS: { href: Href; label: MessageKey; icon: Icon }[] = [
   { href: '/vision', label: 'nav.vision', icon: Eye }, { href: '/files', label: 'nav.files', icon: Files }, { href: '/studio', label: 'nav.studio', icon: PenLine },
-  { href: '/search', label: 'nav.search', icon: Globe }, { href: '/reminders', label: 'nav.reminders', icon: AlarmClock }, { href: '/actions', label: 'nav.actions', icon: ShieldCheck },
+  { href: '/create', label: 'nav.create', icon: WandSparkles }, { href: '/search', label: 'nav.search', icon: Globe }, { href: '/reminders', label: 'nav.reminders', icon: AlarmClock }, { href: '/actions', label: 'nav.actions', icon: ShieldCheck },
   { href: '/memory', label: 'nav.memory', icon: Brain }, { href: '/usage', label: 'nav.usage', icon: Activity }, { href: '/settings', label: 'nav.settings', icon: Settings },
 ];
 const ADMIN: (typeof ITEMS)[number] = { href: '/admin', label: 'nav.admin', icon: ShieldUser };

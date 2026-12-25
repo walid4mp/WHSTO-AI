@@ -8,6 +8,10 @@ Postgres on Supabase. Migrations are in `supabase/migrations`; apply them with `
 | `…02_security` | Grants, RLS policies, storage buckets |
 | `…03_functions` | Quotas, action decisions, reminder claims, search, sessions |
 | `…04_defaults` | AI catalog, limits, daily budget |
+| `…05_free_providers`, `…06_gemini_lite_chat` | Gemini, Groq, OpenRouter |
+| `…07_admin` | Roles, suspension, audit trail and the functions that change them |
+| `…08_model_hub` | What each model is and costs, and who approved it |
+| `…09_media` | Creations, their storage, image models |
 
 ## Tables
 
@@ -21,6 +25,8 @@ Postgres on Supabase. Migrations are in `supabase/migrations`; apply them with `
 | `notifications` | In-app notices | Read; mark as read |
 | `push_tokens` | Phones to notify | None |
 | `action_proposals`, `action_approvals`, `action_logs` | Proposal, decision, audit trail | Read |
+| `media` | Pictures people made. The path of the unmarked original is hidden by a column grant | Read, own rows |
+| `user_access`, `audit_logs` | Roles and suspensions; who changed what | None |
 | `usage_records` | One row per model call: tokens, cost, latency, outcome | Read |
 | `usage_limits`, `user_usage_limits`, `usage_counters` | Defaults, per-person overrides, current use | Read |
 | `ai_providers`, `ai_model_catalog`, `app_settings` | Routing, prices, daily budget | None |
@@ -35,7 +41,19 @@ Users and sessions live in Supabase's `auth` schema.
 - **Reminders keep an anchor.** Repeats are computed from the first time in the user's zone, so "the 31st" and clock changes behave.
 - **Account deletion** cascades to all personal rows. `usage_records` stay without an owner so the day's budget stays right.
 
+## Roles
+
+`user`, `support`, `moderator`, `admin`, `super_admin`, `platform_owner`. Nobody can change themselves or somebody of their own rank, and only an owner can name an owner. The first owner is named once, by an operator, in the SQL editor:
+
+```sql
+select public.bootstrap_platform_owner('<user id>');
+```
+
+It takes the id of an existing confirmed account, changes nothing else about it, writes an audit entry, and refuses to run again.
+
 ## Common changes
+
+Limits, the budget and models are changed in the app under **Administration**, which keeps a trail. The same by hand:
 
 ```sql
 -- Give one person a higher limit

@@ -18,6 +18,7 @@ import { adminRoutes } from './modules/admin.ts';
 import { chatRoutes } from './modules/chat.ts';
 import { conversationRoutes } from './modules/conversations.ts';
 import { fileRoutes } from './modules/files.ts';
+import { mediaRoutes } from './modules/media.ts';
 import { recordRoutes } from './modules/records.ts';
 import { studioRoutes } from './modules/studio.ts';
 import { usageRoutes } from './modules/usage.ts';
@@ -64,15 +65,16 @@ export async function buildApp(config: Config, overrides: { adapters?: Map<strin
 
   await app.register(async (v1) => {
     v1.get('/capabilities', async () => {
-      const [text, vision, stt, tts, search] = await Promise.all([
+      const [text, vision, stt, tts, search, image, image_edit, image_cutout] = await Promise.all([
         ai.can('text'), ai.can('text', { vision: true }), ai.can('stt'), ai.can('tts'), ai.can('search'),
+        ai.can('image'), ai.can('image', { vision: true }), ai.can('image', { vision: true, transparent: true }),
       ]);
-      return { text, vision, stt, tts, search, mock: ai.isMock };
+      return { text, vision, stt, tts, search, image, image_edit, image_cutout, mock: ai.isMock };
     });
     await v1.register(async (secured) => {
       registerAuth(secured);
       for (const routes of [
-        accountRoutes, conversationRoutes, chatRoutes, fileRoutes, recordRoutes,
+        accountRoutes, conversationRoutes, chatRoutes, fileRoutes, mediaRoutes, recordRoutes,
         actionRoutes, studioRoutes, voiceRoutes, usageRoutes, adminRoutes,
       ]) await secured.register(routes);
     });

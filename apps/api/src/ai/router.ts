@@ -3,11 +3,12 @@ import type { Config } from '../config.ts';
 import { ok, type Db } from '../db.ts';
 import { AppError } from '../errors.ts';
 import { createAnthropic } from './providers/anthropic.ts';
+import { createCloudflare } from './providers/cloudflare.ts';
 import { createMock } from './providers/mock.ts';
 import { createOpenAi } from './providers/openai.ts';
 import { createTavily } from './providers/tavily.ts';
 import {
-  AiError, type Capability, type ProviderAdapter, type Route, type SearchResult, type TextEvent, type TextRequest, type TokenUsage,
+  AiError, type Capability, type ImageCall, type ProviderAdapter, type Route, type SearchResult, type TextEvent, type TextRequest, type TokenUsage,
 } from './types.ts';
 
 const CATALOG_TTL = 60_000;
@@ -40,24 +41,25 @@ export function createAdapters(config: Config): Map<string, ProviderAdapter> {
         id: 'openrouter', baseURL: 'https://openrouter.ai/api/v1', ...free, maxTokens: 8000,
       }));
     }
+    if (config.CLOUDFLARE_API_TOKEN && config.CLOUDFLARE_ACCOUNT_ID) adapters.push(createCloudflare(config.CLOUDFLARE_API_TOKEN, config.CLOUDFLARE_ACCOUNT_ID));
     if (config.TAVILY_API_KEY) adapters.push(createTavily(config.TAVILY_API_KEY));
   }
   return new Map(adapters.map((a) => [a.id, a]));
 }
 
-const METHODS: Record<Capability, keyof ProviderAdapter> = {
-  text: 'streamText', stt: 'transcribe', tts: 'speak', embeddings: 'embed', search: 'search',
+const METHODS: Partial<Record<Capability, keyof ProviderAdapter>> = {
+  text: 'streamText', stt: 'transcribe', tts: 'speak', embeddings: 'embed', search: 'search', image: 'image',
 };
 const mockRoute = (capability: Capability, tier: Route['tier']): Route => ({
   provider: 'mock', model: 'simulator', capability, tier, vision: true, priority: 0,
   inputUsd: 0, outputUsd: 0, cachedUsd: 0, unitUsd: 0, billing: 'free', strengths: [],
 });
 export const mockCatalog: Route[] = [
-  mockRoute('text', 'smart'), mockRoute('text', 'fast'), mockRoute('stt', 'smart'), mockRoute('search', 'smart'),
+  mockRoute('text', 'smart'), mockRoute('text', 'fast'), mockRoute('stt', 'smart'), mockRoute('search', 'smart'), mockRoute('image', 'smart'),
 ];
 
 export interface CallContext { userId: string; task: string; signal: AbortSignal }
-interface Needs { strength?: string; tier?: Route['tier']; vision?: boolean; pdf?: boolean }
+interface Needs { strength?: string; tier?: Route['tier']; vision?: boolean; pdf?: boolean; transparent?: boolean }
 
 export function costOf(route: Route, usage: TokenUsage): number {
   return (usage.input * route.inputUsd + usage.output * route.outputUsd + usage.cached * route.cachedUsd) / 1e6 + route.unitUsd;
@@ -150,8 +152,8 @@ export class AiRouter {
   async routes(capability: Capability, needs: Needs = {}): Promise<Route[]> {
     const usable = (await this.loadCatalog()).filter((r) => {
       const adapter = this.adapters.get(r.provider);
-      return r.capability === capability && !!adapter?.[METHODS[capability]] &&
-        (!needs.vision || r.vision) && (!needs.pdf || !!adapter.nativePdf);
+      return r.capability === capability && !!METHODS[capability] && !!adapter?.[METHODS[capability]] &&
+        (!needs.vision || r.vision) && (!needs.pdf || !!adapter.nativePdf) && (!needs.transparent || !!adapter.transparent);
     }).sort((a, b) => a.priority - b.priority);
     if (!needs.tier) return usable;
     return [...usable.filter((r) => r.tier === needs.tier), ...usable.filter((r) => r.tier !== needs.tier)];
@@ -249,8 +251,8 @@ export class AiRouter {
     return out;
   }
 
-  private async once<T>(capability: Capability, ctx: CallContext, call: (a: ProviderAdapter, r: Route, u: TokenUsage) => Promise<T>): Promise<T> {
-    for (const route of await this.select(capability)) {
+  private async once<T>(capability: Capability, ctx: CallContext, call: (a: ProviderAdapter, r: Route, u: TokenUsage) => Promise<T>, needs: Needs = {}): Promise<T> {
+    for (const route of await this.select(capability, needs)) {
       const usage: TokenUsage = { input: 0, output: 0, cached: 0 };
       const startedAt = Date.now();
       try {
@@ -261,6 +263,8 @@ export class AiRouter {
         await this.record(route, ctx, usage, startedAt, error);
         if (ctx.signal.aborted) throw error;
         this.log.warn({ err: error, provider: route.provider, task: ctx.task }, 'AI provider failed');
+        if (error instanceof AiError && error.code === 'ai_refused') throw new AppError(502, 'ai_refused');
+        this.rest(route);
       }
     }
     throw new AppError(502, 'ai_failed');
@@ -268,6 +272,12 @@ export class AiRouter {
 
   transcribe(audio: { data: Buffer; name: string; mime: string }, ctx: CallContext): Promise<string> {
     return this.once('stt', ctx, (a, r) => a.transcribe!(r.model, audio, ctx.signal));
+  }
+  /** `english` turns the request into English for models that need it. */
+  image(call: ImageCall, english: () => Promise<string>, ctx: CallContext): Promise<{ data: Buffer; route: Route }> {
+    return this.once('image', ctx, async (a, r, u) => ({
+      data: await a.image!(r.model, a.englishOnly ? { ...call, prompt: await english() } : call, u, ctx.signal), route: r,
+    }), { vision: call.images.length > 0, transparent: call.transparent });
   }
   speak(text: string, ctx: CallContext) {
     return this.once('tts', ctx, (a, r) => a.speak!(r.model, text, ctx.signal));

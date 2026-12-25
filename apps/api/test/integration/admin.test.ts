@@ -75,7 +75,7 @@ describe('people', () => {
     expect(found).toMatchObject([{ id: user.id, role: 'user', confirmed: true, suspended_at: null }]);
     expect((await helper.json('GET', '/v1/admin/users?q=100%25')).body.items).toEqual([]);
     expect((await helper.json('GET', '/v1/admin/users?role=super_admin')).body.items.map((u: AdminUser) => u.id)).toContain(boss.id);
-    expect((await helper.json('GET', `/v1/admin/users/${user.id}`)).body.limits).toHaveLength(5);
+    expect((await helper.json('GET', `/v1/admin/users/${user.id}`)).body.limits).toHaveLength(6);
     expect((await helper.json('GET', '/v1/admin/overview')).body.days).toHaveLength(14);
   });
   it('suspends an account at once, and gives it back', async () => {
