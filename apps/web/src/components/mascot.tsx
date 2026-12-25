@@ -121,10 +121,10 @@ function readPlace(): Place {
   }
 }
 
-/** Follows the user between pages. The chat and voice pages have their own, so their controls stay free. */
+/** Follows the user between pages. The chat and voice pages have their own, and administration needs its room. */
 export function Assistant({ path }: { path: string }) {
   const { mascot } = usePreferences();
-  return mascot && path !== '/chat' && path !== '/voice' ? <Floating /> : null;
+  return mascot && !['/chat', '/voice', '/admin'].includes(path) ? <Floating /> : null;
 }
 
 const HEAD = 64;

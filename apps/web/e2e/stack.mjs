@@ -86,6 +86,12 @@ export async function createUser(supabase, { locale = 'en', name = 'Lina Haddad'
   return email;
 }
 
+/** Makes a local test account the platform owner, as an operator would, straight in the local database. */
+export function makeOwner(email) {
+  execFileSync('docker', ['exec', 'supabase_db_whsto-ai', 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qc',
+    `delete from public.user_access where role = 'platform_owner'; select public.bootstrap_platform_owner(id) from auth.users where email = '${email}'`]);
+}
+
 /** Reads the newest 6-digit code sent to an address by the local mail catcher. */
 export async function mailedCode(email, after = 0) {
   for (let i = 0; i < 50; i++) {

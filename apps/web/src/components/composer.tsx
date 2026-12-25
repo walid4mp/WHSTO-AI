@@ -6,6 +6,7 @@ import { useApi, useCapabilities, useUploadFile, type SendInput } from '@whsto/c
 import { transcribe, useRecorder } from '@/lib/audio';
 import { prepareFile } from '@/lib/browser';
 import { usePreferences } from '@/lib/preferences';
+import { ModePicker } from './mode-picker';
 import { ReactionPicker } from './reactions';
 import { IconButton, useToast } from './ui';
 
@@ -71,7 +72,7 @@ export function Composer({ onSend, busy = false, onStop, large, placeholder, ini
   /** Lets a shortcut elsewhere on the page open the file picker with its own filter and prompt. */
   attachRef?: { current: ((accept: string, prompt?: string) => void) | null };
 }) {
-  const { t } = usePreferences();
+  const { t, mode } = usePreferences();
   const toast = useToast();
   const api = useApi();
   const { data: can } = useCapabilities();
@@ -102,7 +103,7 @@ export function Composer({ onSend, busy = false, onStop, large, placeholder, ini
 
   const submit = () => {
     if (!ready) return;
-    onSend({ content: text.trim(), attachments: files.ready, search });
+    onSend({ content: text.trim(), attachments: files.ready, search, mode });
     setText('');
     files.clear();
   };
@@ -156,6 +157,7 @@ export function Composer({ onSend, busy = false, onStop, large, placeholder, ini
           onChange={(e) => { if (e.target.files) void files.add([...e.target.files]); e.target.value = ''; }} />
         <IconButton label={t('chat.attach')} icon={Paperclip} onClick={() => { if (picker.current) { picker.current.accept = FILE_ACCEPT; picker.current.click(); } }} />
         <ReactionPicker disabled={busy} onPick={(emoji) => onSend({ content: emoji })} />
+        <ModePicker />
         {can?.search ? (
           <button type="button" className="composer-toggle" aria-pressed={search} aria-label={t('chat.web')} onClick={() => setSearch(!search)}>
             <Globe size={18} aria-hidden="true" /><span>{t('chat.web')}</span>

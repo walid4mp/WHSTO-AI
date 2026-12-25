@@ -1,8 +1,8 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { createTranslator, isRtl, LOCALES, matchLocale, type Locale, type Profile, type Translate } from '@whsto/core';
+import { createTranslator, isRtl, LOCALES, matchLocale, MODES, type Locale, type Mode, type Profile, type Translate } from '@whsto/core';
 
-import { LOCALE_KEY, MASCOT_KEY, REACTION_KEY, THEME_KEY } from './preferences-boot';
+import { LOCALE_KEY, MASCOT_KEY, MODE_KEY, REACTION_KEY, THEME_KEY } from './preferences-boot';
 
 type Theme = Profile['theme'];
 export const REACTION_SOUNDS = ['off', 'on', 'voice'] as const;
@@ -20,6 +20,9 @@ interface Preferences {
   /** What a reaction of the character sounds like on this device. */
   reactionSound: ReactionSound;
   setReactionSound: (value: ReactionSound) => void;
+  /** How answers are written, until it is changed. */
+  mode: Mode;
+  setMode: (value: Mode) => void;
 }
 const Context = createContext<Preferences | null>(null);
 
@@ -76,7 +79,12 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     store(REACTION_KEY, next);
     setReactionSoundState(next);
   }, []);
-  const value = useMemo(() => ({ t: createTranslator(locale), locale, rtl: isRtl(locale), theme, setLocale, setTheme, mascot, setMascot, reactionSound, setReactionSound }), [locale, theme, setLocale, setTheme, mascot, setMascot, reactionSound, setReactionSound]);
+  const [mode, setModeState] = useState<Mode>(() => stored(MODE_KEY, MODES) ?? 'balanced');
+  const setMode = useCallback((next: Mode) => {
+    store(MODE_KEY, next);
+    setModeState(next);
+  }, []);
+  const value = useMemo(() => ({ t: createTranslator(locale), locale, rtl: isRtl(locale), theme, setLocale, setTheme, mascot, setMascot, reactionSound, setReactionSound, mode, setMode }), [locale, theme, setLocale, setTheme, mascot, setMascot, reactionSound, setReactionSound, mode, setMode]);
   return <Context value={value}>{children}</Context>;
 }
 export function usePreferences(): Preferences {

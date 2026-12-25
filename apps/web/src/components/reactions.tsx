@@ -1,11 +1,12 @@
 'use client';
 import { SmilePlus } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { REACTION_IDS, REACTIONS, reactionEmoji } from '@whsto/core';
 import { ACTS, isReaction, onReact } from '@whsto/mascot/states';
 import { speechFor } from '@/lib/audio';
 import { asset } from '@/lib/base';
 import { usePreferences } from '@/lib/preferences';
+import { usePopover } from './popover';
 import { IconButton } from './ui';
 
 /** Plays what the character's reactions sound like. `quiet` is for a spoken conversation, where the answer matters more. */
@@ -45,32 +46,14 @@ export function useReactionSound({ quiet = false, hush = false }: { quiet?: bool
 /** The emoji the character can act out. Choosing one sends it. */
 export function ReactionPicker({ onPick, disabled }: { onPick: (emoji: string) => void; disabled: boolean }) {
   const { t, locale } = usePreferences();
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    // Have the character ready by the time one is chosen.
-    void import('@whsto/mascot');
-    const outside = (e: Event) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    const escape = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      setOpen(false);
-      box.current?.querySelector('button')?.focus();
-    };
-    document.addEventListener('pointerdown', outside);
-    document.addEventListener('focusin', outside);
-    document.addEventListener('keydown', escape);
-    return () => {
-      document.removeEventListener('pointerdown', outside);
-      document.removeEventListener('focusin', outside);
-      document.removeEventListener('keydown', escape);
-    };
-  }, [open]);
+  const { open, setOpen, box } = usePopover();
+  // Have the character ready by the time one is chosen.
+  useEffect(() => { if (open) void import('@whsto/mascot'); }, [open]);
   return (
     <div ref={box}>
       <IconButton label={t('reaction.open')} icon={SmilePlus} aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)} />
       {open ? (
-        <div className="reactions" role="group" aria-label={t('reaction.title')}>
+        <div className="popover reactions" role="group" aria-label={t('reaction.title')}>
           <div>
             {REACTION_IDS.map((id) => (
               <button key={id} type="button" aria-label={REACTIONS[id].name[locale]} title={REACTIONS[id].name[locale]} disabled={disabled} onClick={() => { setOpen(false); onPick(reactionEmoji(id)); }}>{reactionEmoji(id)}</button>

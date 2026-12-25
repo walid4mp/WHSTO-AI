@@ -4,12 +4,15 @@ import {
 } from '@tanstack/react-query';
 import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Api } from './api.ts';
+import type {
+  AdminModels, AdminOverview, AdminSettings, AdminUser, AdminUserDetail, AuditEntry, Mode, ModelTest, ModelUpdate, Role,
+} from './admin.ts';
 import { ApiError } from './api.ts';
 import { uuid } from './format.ts';
 import { reactionIn, reactionInAnswer, type ReactionId } from './reactions.ts';
 import type {
   ActionLog, ActionProposal, AppNotification, Attachment, Capabilities, Conversation, Doc, Locale, Memory, Message,
-  Page, Profile, Reminder, Session, Source, StreamEvent, Task, Usage,
+  Page, Profile, Reminder, Session, Source, StreamEvent, Task, Usage, UsageKind,
 } from './types.ts';
 
 const ApiContext = createContext<Api | null>(null);
@@ -64,6 +67,43 @@ export function useActionLogs(id: string, enabled: boolean) {
   const api = useApi();
   return useQuery({ queryKey: ['action-logs', id], enabled, queryFn: () => api.get<ActionLog[]>(`/v1/actions/${id}/logs`) });
 }
+
+// ───────── Administration ─────────
+export const useAdminOverview = read<AdminOverview>('admin-overview', '/v1/admin/overview', { refetchInterval: 60_000 });
+export const useAdminModels = read<AdminModels>('admin-models', '/v1/admin/models');
+export const useAdminSettings = read<AdminSettings>('admin-settings', '/v1/admin/settings');
+export const useAudit = () => usePaged<AuditEntry>(['admin-audit'], '/v1/admin/audit');
+export const useAdminUsers = (search: string, role: Role | null) => {
+  const query = new URLSearchParams({ ...(search ? { q: search } : {}), ...(role ? { role } : {}) }).toString();
+  return usePaged<AdminUser>(['admin-users', search, role], `/v1/admin/users${query ? `?${query}` : ''}`);
+};
+export function useAdminUser(id: string) {
+  const api = useApi();
+  return useQuery({ queryKey: ['admin-user', id], queryFn: ({ signal }) => api.get<AdminUserDetail>(`/v1/admin/users/${id}`, signal) });
+}
+/** Puts the answer, which is the new state, straight into the cache. */
+function useAdminSend<V, T>(call: (api: Api, vars: V) => Promise<T>, key: (vars: V) => unknown[], refresh: string[] = []) {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: V) => call(api, vars),
+    onSuccess: (data, vars) => {
+      client.setQueryData(key(vars), data);
+      for (const k of ['admin-audit', ...refresh]) void client.invalidateQueries({ queryKey: [k] });
+    },
+  });
+}
+type UserChange = { id: string } & ({ action: 'role'; role: Role } | { action: 'suspension'; suspended: boolean; reason: string }
+  | { action: 'limits'; kind: UsageKind; daily: number | null; monthly: number | null });
+export const useChangeUser = () => useAdminSend(
+  (api, { id, action, ...body }: UserChange) => api.post<AdminUserDetail>(`/v1/admin/users/${id}/${action}`, body), (v) => ['admin-user', v.id], ['admin-users', 'admin-overview']);
+export const useChangeModel = () => useAdminSend((api, { id, ...body }: { id: number } & ModelUpdate) => api.patch<AdminModels>(`/v1/admin/models/${id}`, body), () => ['admin-models']);
+export const useChangeProvider = () => useAdminSend((api, v: { id: string; enabled: boolean }) => api.patch<AdminModels>(`/v1/admin/providers/${v.id}`, { enabled: v.enabled }), () => ['admin-models']);
+export const useDiscoverModels = () => useAdminSend((api, id: string) => api.post<AdminModels & { added: number }>(`/v1/admin/providers/${id}/models`), () => ['admin-models']);
+export const useTestModel = () => useSend((api, id: number) => api.post<ModelTest>(`/v1/admin/models/${id}/test`), ['admin-models', 'admin-overview']);
+export const useChangeSetting = () => useAdminSend((api, v: { key: 'daily_budget_usd'; value: number } | { key: 'paid_models'; value: boolean }) =>
+  api.post<AdminSettings>('/v1/admin/settings', v), () => ['admin-settings'], ['admin-overview']);
+export const useChangeLimit = () => useAdminSend((api, v: { kind: UsageKind; daily: number; monthly: number }) => api.post<AdminSettings>('/v1/admin/limits', v), () => ['admin-settings'], ['usage']);
 
 // ───────── Writes ─────────
 /** One mutation hook for every endpoint: performs the call, then refreshes the lists it affects. */
@@ -161,7 +201,10 @@ function createBatcher(flush: (text: string) => void, delay = 40) {
 }
 
 export type ChatPhase = 'idle' | 'thinking' | 'searching' | 'proposing' | 'writing';
-export interface SendInput { content: string; attachments?: Attachment[]; search?: boolean; voice?: boolean }
+export interface SendInput { content: string; attachments?: Attachment[]; search?: boolean; voice?: boolean; mode?: Mode }
+
+/** Left out when it is the usual one, so an older server still understands the request. */
+const withMode = (mode: Mode) => (mode === 'balanced' ? {} : { mode });
 
 export function useChat(options: {
   conversationId: string | null;
@@ -180,6 +223,7 @@ export function useChat(options: {
   const [phase, setPhase] = useState<ChatPhase>('idle');
   const [loading, setLoading] = useState(conversationId !== null);
   const [error, setError] = useState<unknown>(null);
+  const mode = useRef<Mode>('balanced');
   const activeId = useRef<string | null>(null);
   const controller = useRef<AbortController | null>(null);
   const run = useRef(0);
@@ -314,6 +358,7 @@ export function useChat(options: {
       attachment_ids: (input.attachments ?? []).map((a) => a.id),
       search: input.search ?? false,
       voice: input.voice ?? false,
+      ...withMode(mode.current = input.mode ?? 'balanced'),
     }, assistant, reaction);
   }, [request]);
 
@@ -324,7 +369,7 @@ export function useChat(options: {
       const last = list.at(-1);
       return [...(last?.role === 'assistant' ? list.slice(0, -1) : list), assistant];
     });
-    return request({ request_id: uuid(), conversation_id: activeId.current, regenerate: true }, assistant);
+    return request({ request_id: uuid(), conversation_id: activeId.current, regenerate: true, ...withMode(mode.current) }, assistant);
   }, [request]);
 
   const stop = useCallback(() => controller.current?.abort(), []);

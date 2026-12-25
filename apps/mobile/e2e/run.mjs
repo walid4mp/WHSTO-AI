@@ -3,7 +3,7 @@
 // Usage: npm run export:web -w @whsto/mobile && npm run test:e2e -w @whsto/mobile [-- name-filter]
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { admin, createUser, loadPlaywright, mailedCode, PASSWORD, startStack, supabaseEnv, WEB } from '../../web/e2e/stack.mjs';
+import { admin, createUser, loadPlaywright, mailedCode, makeOwner, PASSWORD, startStack, supabaseEnv, WEB } from '../../web/e2e/stack.mjs';
 
 const supabase = supabaseEnv();
 const { chromium } = loadPlaywright();
@@ -52,6 +52,55 @@ const tests = {
     await page.goto(`${WEB}/settings`);
     await button(page, 'Log out').click();
     await page.waitForURL('**/login');
+  },
+
+  async 'administration and answer mode'(page) {
+    const email = await login(page);
+    await button(page, 'How to answer: Balanced').click();
+    await button(page, 'Deep thinking').click();
+    await button(page, 'How to answer: Deep thinking').waitFor();
+    await page.goto(`${WEB}/admin`);
+    await text(page, 'This page is for administrators.').waitFor();
+    makeOwner(email);
+    await page.goto(`${WEB}/settings`);
+    await button(page, 'Log out').click();
+    await page.waitForURL('**/login');
+    // The server remembers a role for 30 seconds; a new session is asked about at once.
+    await field(page, 'Email').fill(email);
+    await field(page, 'Password').fill(PASSWORD);
+    await button(page, 'Log in').click();
+    await page.waitForURL('**/home');
+    const other = await createUser(supabase, { name: 'Omar Said' });
+    await page.goto(`${WEB}/menu`);
+    await button(page, 'Administration').click();
+    await text(page, 'Messages today').waitFor();
+    await fits(page, 'admin');
+    await shot(page, 'admin');
+    const tab = (name) => page.getByRole('radio', { name, exact: true }).filter({ visible: true }).click();
+    await tab('People');
+    await field(page, 'Search by email, name or account id').fill(other);
+    await button(page, other).click();
+    await page.getByRole('radio', { name: 'Support' }).click();
+    await button(page, 'Change role').click();
+    await text(page, 'Saved').waitFor();
+    await shot(page, 'admin-person');
+    await button(page, 'Suspend account').click();
+    await field(page, 'Reason').fill('test');
+    await button(page, 'Suspend account').click();
+    await text(page, 'Suspended: test').waitFor();
+    await button(page, 'Restore account').click();
+    await button(page, 'Suspend account').waitFor();
+    await button(page, 'Close').click();
+    await tab('Models');
+    await field(page, 'Search models').fill('gpt-oss');
+    await button(page, 'openai/gpt-oss-120b, text, smart').click();
+    await shot(page, 'admin-model');
+    await button(page, 'Close').click();
+    await tab('Limits');
+    await text(page, 'Limits for everyone').waitFor();
+    await fits(page, 'admin limits');
+    await tab('Trail');
+    await text(page, 'Restored an account').waitFor();
   },
 
   async 'reactions: emoji, orders in words and answers move the character'(page) {

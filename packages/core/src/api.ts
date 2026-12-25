@@ -66,7 +66,7 @@ export function createApi(options: ApiOptions) {
     }
     if (!response.ok) {
       const payload = (await response.json().catch(() => null)) as { error?: { code?: string; details?: Record<string, unknown> } } | null;
-      if (response.status === 401) options.onUnauthorized?.();
+      if (response.status === 401 || payload?.error?.code === 'suspended') options.onUnauthorized?.();
       throw new ApiError(response.status, payload?.error?.code ?? 'server_error', payload?.error?.details);
     }
     return response;

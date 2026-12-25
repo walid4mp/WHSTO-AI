@@ -1,12 +1,12 @@
 'use client';
 import {
   Activity, AlarmClock, Bell, Brain, Eye, Files, Globe, Home, LayoutGrid, ListTodo, MessageSquare, Mic,
-  PenLine, Plus, Settings, ShieldCheck, type LucideIcon,
+  PenLine, Plus, Settings, ShieldCheck, ShieldUser, type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { formatMoment, type MessageKey } from '@whsto/core';
+import { formatMoment, may, type MessageKey } from '@whsto/core';
 import {
   useActions, useCapabilities, useConversations, useNotifications, useProfile, useReadNotifications, useUpdateProfile,
 } from '@whsto/core/react';
@@ -30,6 +30,7 @@ export const NAV: NavItem[] = [
   { href: '/actions', label: 'nav.actions', icon: ShieldCheck },
   { href: '/memory', label: 'nav.memory', icon: Brain },
 ];
+export const ADMIN: NavItem = { href: '/admin', label: 'nav.admin', icon: ShieldUser };
 export const MORE: NavItem[] = [
   { href: '/usage', label: 'nav.usage', icon: Activity },
   { href: '/settings', label: 'nav.settings', icon: Settings },
@@ -195,6 +196,7 @@ function SignedIn({ children }: { children: ReactNode }) {
             <Avatar name={profile?.display_name ?? ''} url={profile?.avatar_url ?? null} />
             <span className="truncate" dir="auto">{profile?.display_name || profile?.email}</span>
           </Link>
+          {may(profile?.role, 'overview') ? <Link href="/admin" className="icon-button" aria-label={t('nav.admin')} title={t('nav.admin')}><ShieldUser size={20} aria-hidden="true" /></Link> : null}
           <Link href="/usage" className="icon-button" aria-label={t('nav.usage')} title={t('nav.usage')}><Activity size={20} aria-hidden="true" /></Link>
         </div>
       </aside>

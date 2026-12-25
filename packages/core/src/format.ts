@@ -30,6 +30,12 @@ export function formatMoment(iso: string, locale: Locale, now = new Date()) {
   const day = DAYS[locale][dayDifference(d, now) + 1];
   return `${day ?? formatDate(d, locale)} ${formatTime(d, locale)}`;
 }
+export const formatNumber = (n: number, locale: Locale) => new Intl.NumberFormat(locale === 'ar' ? 'ar-u-nu-latn' : locale).format(n);
+/** Written the English way inside Arabic text, where other forms of the sign end up scrambled. */
+export const formatUsd = (n: number, locale: Locale) => {
+  const amount = new Intl.NumberFormat(locale === 'fr' ? 'fr' : 'en', { style: 'currency', currency: 'USD', maximumFractionDigits: n > 0 && n < 1 ? 4 : 2 }).format(n);
+  return locale === 'ar' ? `\u2066${amount}\u2069` : amount;
+};
 export function formatBytes(bytes: number, locale: Locale) {
   const mb = bytes >= 1024 * 1024;
   const number = new Intl.NumberFormat(tag(locale), { maximumFractionDigits: mb ? 1 : 0 }).format(Math.max(1, bytes / (mb ? 1024 * 1024 : 1024)));

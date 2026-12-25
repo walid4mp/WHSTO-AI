@@ -1,7 +1,7 @@
 // Browser tests against the real stack: local Supabase, the API with its AI simulator, and the built web app.
 // Usage: npm run build:web && npm run test:e2e [-- name-filter]
 import assert from 'node:assert/strict';
-import { admin, API, at, createUser, loadPlaywright, mailedCode, PASSWORD, startStack, supabaseEnv, WEB } from './stack.mjs';
+import { admin, API, at, createUser, loadPlaywright, mailedCode, makeOwner, PASSWORD, startStack, supabaseEnv, WEB } from './stack.mjs';
 
 const supabase = supabaseEnv();
 const { chromium } = loadPlaywright();
@@ -88,6 +88,74 @@ const tests = {
     await page.goto(`${WEB}/chat`);
     await page.getByRole('heading', { name: 'Start with a question' }).waitFor();
     assert.equal(await page.locator('.mascot').count(), 0);
+  },
+
+  async 'administration: roles, limits, models and trail, hidden from everybody else'({ page }) {
+    const email = await signedIn(page);
+    assert.equal(await page.getByRole('link', { name: 'Administration' }).count(), 0);
+    await page.goto(`${WEB}/admin`);
+    await page.getByText('This page is for administrators.').waitFor();
+    makeOwner(email);
+    // The server remembers a role for 30 seconds, so sign in afresh.
+    await page.goto(`${WEB}/settings`);
+    await page.getByRole('button', { name: 'Log out', exact: true }).click();
+    await login(page, email);
+    const other = await createUser(supabase, { name: 'Omar Said' });
+    await page.getByRole('link', { name: 'Administration' }).click();
+    const main = page.getByRole('main');
+    await main.getByText('Messages today').waitFor();
+    const tab = (name) => main.getByText(name, { exact: true }).first().click();
+    await tab('People');
+    await main.getByLabel('Search by email').fill(other);
+    await main.getByRole('button', { name: /Omar Said/ }).click();
+    const dialog = page.getByRole('dialog').first();
+    await dialog.getByLabel('Role').selectOption({ label: 'Moderator' });
+    await page.getByText('Omar Said becomes: Moderator.').waitFor();
+    await page.getByRole('button', { name: 'Change role' }).click();
+    await page.getByText('Saved', { exact: true }).waitFor();
+    assert.equal(await dialog.getByLabel('Role').inputValue(), 'moderator');
+    await dialog.getByLabel('Messages, Per day').fill('5');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await dialog.getByText('Own limit').waitFor();
+    await dialog.getByRole('button', { name: 'Use the shared limit' }).click();
+    await dialog.getByText('Own limit').waitFor({ state: 'detached' });
+    await dialog.getByRole('button', { name: 'Suspend account' }).click();
+    await page.getByLabel('Reason').fill('test');
+    await page.getByRole('dialog').last().getByRole('button', { name: 'Suspend account' }).click();
+    await dialog.getByText('Suspended: test').waitFor();
+    await dialog.getByRole('button', { name: 'Restore account' }).click();
+    await dialog.getByRole('button', { name: 'Suspend account' }).waitFor();
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await tab('Models');
+    await main.getByLabel('Search models').fill('gemini-3.8');
+    await main.getByRole('button', { name: /gemini-3.8-flash/ }).click();
+    await page.getByRole('dialog').getByLabel('Programming').check();
+    await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+    await page.getByText('Saved', { exact: true }).waitFor();
+    await page.getByRole('dialog').getByLabel('Programming').uncheck();
+    await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+    await tab('Limits');
+    await main.getByRole('switch', { name: 'Allow paid models' }).waitFor();
+    await tab('Trail');
+    for (const text of ['Changed a role', 'Suspended an account', 'Restored an account', 'Changed a limit', 'Changed a model']) await main.getByText(text).first().waitFor();
+  },
+
+  async 'answer mode: chosen once, sent with each message, kept'({ page }) {
+    await signedIn(page);
+    const sent = [];
+    page.on('request', (r) => { if (r.url().endsWith('/v1/chat')) sent.push(r.postDataJSON().mode); });
+    await page.goto(`${WEB}/chat`);
+    await page.getByRole('button', { name: 'How to answer: Balanced' }).click();
+    await page.getByRole('group', { name: 'How to answer' }).getByRole('button', { name: /Programming/ }).click();
+    await say(page, 'Write a loop');
+    await answered(page);
+    await page.reload();
+    await page.getByRole('button', { name: 'How to answer: Programming' }).click();
+    await page.getByRole('group', { name: 'How to answer' }).getByRole('button', { name: /Balanced/ }).click();
+    await say(page, 'Thanks a lot');
+    await answered(page);
+    assert.deepEqual(sent, ['coding', undefined]);
   },
 
   async 'reactions: emoji, orders in words and answers move the character, with sound'({ page }) {

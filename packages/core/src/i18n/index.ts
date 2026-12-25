@@ -39,6 +39,7 @@ export function errorKey(error: unknown): MessageKey {
 
 const AUTH_ERRORS: Record<string, MessageKey> = {
   invalid_credentials: 'auth.error.credentials',
+  user_banned: 'auth.error.suspended',
   email_not_confirmed: 'auth.error.unconfirmed',
   user_already_exists: 'auth.error.exists',
   email_exists: 'auth.error.exists',

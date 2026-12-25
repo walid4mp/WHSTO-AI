@@ -1,14 +1,17 @@
 'use client';
 import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
-import { MORE, NAV, PendingCount } from '@/components/shell';
+import { may } from '@whsto/core';
+import { useProfile } from '@whsto/core/react';
+import { ADMIN, MORE, NAV, PendingCount } from '@/components/shell';
 import { PageHeader } from '@/components/ui';
 import { usePreferences } from '@/lib/preferences';
 
 /** Everything that doesn't fit in the phone tab bar. */
 export default function MenuPage() {
   const { t } = usePreferences();
-  const items = [...NAV.filter((x) => !['/home', '/voice', '/tasks'].includes(x.href)), ...MORE];
+  const role = useProfile().data?.role;
+  const items = [...NAV.filter((x) => !['/home', '/voice', '/tasks'].includes(x.href)), ...MORE, ...(may(role, 'overview') ? [ADMIN] : [])];
   return (
     <div className="content">
       <PageHeader title={t('nav.menu')} />

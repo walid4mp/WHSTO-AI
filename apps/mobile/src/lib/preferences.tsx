@@ -5,7 +5,7 @@ import * as SystemUI from 'expo-system-ui';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { I18nManager, Platform, useColorScheme } from 'react-native';
 import {
-  createTranslator, isRtl, LOCALES, matchLocale, palettes, type Locale, type Palette, type Profile, type ThemeName, type Translate,
+  createTranslator, isRtl, LOCALES, matchLocale, MODES, palettes, type Locale, type Mode, type Palette, type Profile, type ThemeName, type Translate,
 } from '@whsto/core';
 
 type Theme = Profile['theme'];
@@ -29,12 +29,16 @@ interface Preferences {
   /** What a reaction of the character sounds like on this phone. */
   reactionSound: ReactionSound;
   setReactionSound: (value: ReactionSound) => void;
+  /** How answers are written, until it is changed. */
+  mode: Mode;
+  setMode: (value: Mode) => void;
 }
 const Context = createContext<Preferences | null>(null);
 const LOCALE_KEY = 'whsto.locale';
 const THEME_KEY = 'whsto.theme';
 const MASCOT_KEY = 'whsto.mascot';
 const REACTION_KEY = 'whsto.reaction-sound';
+const MODE_KEY = 'whsto.mode';
 
 /** The layout direction belongs to the native side and changes only when the app reloads. */
 function applyDirection(rtl: boolean): boolean {
@@ -54,14 +58,16 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>('dark');
   const [mascot, setMascotState] = useState(true);
   const [reactionSound, setReactionSoundState] = useState<ReactionSound>('on');
+  const [mode, setModeState] = useState<Mode>('balanced');
 
   useEffect(() => {
-    void AsyncStorage.multiGet([LOCALE_KEY, THEME_KEY, MASCOT_KEY, REACTION_KEY]).catch(() => []).then((saved) => {
-      const [language, appearance, character, sound] = saved.map(([, value]) => value);
+    void AsyncStorage.multiGet([LOCALE_KEY, THEME_KEY, MASCOT_KEY, REACTION_KEY, MODE_KEY]).catch(() => []).then((saved) => {
+      const [language, appearance, character, sound, way] = saved.map(([, value]) => value);
       const next = LOCALES.find((l) => l === language) ?? matchLocale(getLocales().map((l) => l.languageTag));
       if (appearance === 'light' || appearance === 'system') setThemeState(appearance);
       if (character === 'off') setMascotState(false);
       setReactionSoundState(REACTION_SOUNDS.find((x) => x === sound) ?? 'on');
+      setModeState(MODES.find((x) => x === way) ?? 'balanced');
       // First launch in a right-to-left language on a left-to-right phone.
       if (applyDirection(isRtl(next))) void AsyncStorage.setItem(LOCALE_KEY, next).then(() => reloadAppAsync());
       setLocaleState(next);
@@ -89,10 +95,14 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     void AsyncStorage.setItem(REACTION_KEY, next);
     setReactionSoundState(next);
   }, []);
+  const setMode = useCallback((next: Mode) => {
+    void AsyncStorage.setItem(MODE_KEY, next);
+    setModeState(next);
+  }, []);
   const value = useMemo(() => (locale ? {
-    t: createTranslator(locale), locale, rtl: isRtl(locale), theme, scheme, p: palettes[scheme], setLocale, setTheme, mascot, setMascot, reactionSound, setReactionSound,
+    t: createTranslator(locale), locale, rtl: isRtl(locale), theme, scheme, p: palettes[scheme], setLocale, setTheme, mascot, setMascot, reactionSound, setReactionSound, mode, setMode,
     join: (...parts: string[]) => parts.join(locale === 'ar' ? '، ' : ', '),
-  } : null), [locale, theme, scheme, setLocale, setTheme, mascot, setMascot, reactionSound, setReactionSound]);
+  } : null), [locale, theme, scheme, setLocale, setTheme, mascot, setMascot, reactionSound, setReactionSound, mode, setMode]);
   return value ? <Context.Provider value={value}>{children}</Context.Provider> : null;
 }
 export function useUi(): Preferences {

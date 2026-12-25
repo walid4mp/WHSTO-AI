@@ -121,7 +121,7 @@ const SLEEP_AFTER = 45_000;
 /** Side of the screen, height from 0 (top) to 1 (bottom), and whether it is a small button. */
 interface Place { right: boolean; y: number; small: boolean }
 
-/** Follows the user between screens. The chat and voice screens have their own, so their controls stay free. */
+/** Follows the user between screens. The chat and voice screens have their own, and administration needs its room. */
 export function Assistant() {
   const { mascot, rtl } = useUi();
   const path = usePathname();
@@ -137,7 +137,7 @@ export function Assistant() {
       setPlace({ right: p.right ?? !rtl, y: Math.min(1, Math.max(0, Number(p.y ?? 1))) || 0, small: p.small === true });
     });
   }, [rtl]);
-  if (!mascot || !place || path === '/chat' || path === '/voice') return null;
+  if (!mascot || !place || ['/chat', '/voice', '/admin'].includes(path)) return null;
   return <Floating place={place} path={path} keep={(next) => { setPlace(next); void AsyncStorage.setItem(PLACE, JSON.stringify(next)); }} />;
 }
 

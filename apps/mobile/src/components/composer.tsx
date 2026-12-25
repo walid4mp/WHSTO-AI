@@ -1,13 +1,13 @@
 import { Image } from 'react-native';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, TextInput, View } from 'react-native';
-import { radius, uuid, type Attachment } from '@whsto/core';
+import { MODES, radius, uuid, type Attachment } from '@whsto/core';
 import { useApi, useCapabilities, useUploadFile, type SendInput } from '@whsto/core/react';
 import { MicrophoneDenied, transcribe, useRecorder } from '@/lib/audio';
 import { pickFiles, pickImages, takePhoto, type Picked } from '@/lib/pick';
 import { useUi } from '@/lib/preferences';
-import { ArrowUp, Camera, FileText, Globe, Image as Photo, Mic, Paperclip, SmilePlus, Square, X } from './icons';
-import { Btn, fontFor, IconBtn, inputDirection, Sheet, Txt, useToast } from './ui';
+import { ArrowUp, Camera, Check, FileText, Gauge, Globe, Image as Photo, Mic, Paperclip, SmilePlus, Square, X } from './icons';
+import { Btn, fontFor, IconBtn, inputDirection, Item, Sheet, Txt, useToast } from './ui';
 import { ReactionSheet } from './reactions';
 import { Solid } from './tap';
 
@@ -54,7 +54,7 @@ export function useAttachments(initial: Attachment[] = []) {
 export function Composer({ onSend, busy = false, onStop, large, placeholder, initial }: {
   onSend: (input: SendInput) => void; busy?: boolean; onStop?: () => void; large?: boolean; placeholder: string; initial?: SendInput | null;
 }) {
-  const { p, t, locale, rtl } = useUi();
+  const { p, t, locale, rtl, mode, setMode } = useUi();
   const toast = useToast();
   const api = useApi();
   const { data: can } = useCapabilities();
@@ -62,6 +62,7 @@ export function Composer({ onSend, busy = false, onStop, large, placeholder, ini
   const [text, setText] = useState(initial?.content ?? '');
   const [search, setSearch] = useState(initial?.search ?? false);
   const [choosing, setChoosing] = useState(false);
+  const [pacing, setPacing] = useState(false);
   const [reacting, setReacting] = useState(false);
   const [focused, setFocused] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
@@ -70,7 +71,7 @@ export function Composer({ onSend, busy = false, onStop, large, placeholder, ini
 
   const submit = () => {
     if (!ready) return;
-    onSend({ content: text.trim(), attachments: files.ready, search });
+    onSend({ content: text.trim(), attachments: files.ready, search, mode });
     setText('');
     files.clear();
   };
@@ -115,6 +116,7 @@ export function Composer({ onSend, busy = false, onStop, large, placeholder, ini
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <IconBtn label={t('chat.attach')} icon={Paperclip} onPress={() => setChoosing(true)} />
         <IconBtn label={t('reaction.open')} icon={SmilePlus} disabled={busy} onPress={() => setReacting(true)} />
+        <IconBtn label={`${t('mode.title')}: ${t(`mode.${mode}`)}`} icon={Gauge} on={mode !== 'balanced'} onPress={() => setPacing(true)} />
         {can?.search ? <IconBtn label={t('chat.web')} icon={Globe} on={search} onPress={() => setSearch(!search)} /> : null}
         <View style={{ flex: 1 }} />
         {can?.stt ? (transcribing ? <ActivityIndicator color={p.violet} style={{ width: 42 }} />
@@ -122,6 +124,18 @@ export function Composer({ onSend, busy = false, onStop, large, placeholder, ini
         <View style={{ width: 6 }} />
         {busy && onStop ? <IconBtn solid label={t('common.stop')} icon={Square} onPress={onStop} /> : <IconBtn solid label={t('common.send')} icon={ArrowUp} disabled={!ready} onPress={submit} />}
       </View>
+      {pacing ? (
+        <Sheet title={t('mode.title')} onClose={() => setPacing(false)}>
+          <View>
+            {MODES.filter((m) => m !== 'research' || can?.search).map((m, i, all) => (
+              <Item key={m} last={i === all.length - 1} label={t(`mode.${m}`)} onPress={() => { setMode(m); setPacing(false); }}>
+                <View style={{ flex: 1 }}><Txt w={600}>{t(`mode.${m}`)}</Txt><Txt v="caption" c="muted">{t(`mode.${m}_hint`)}</Txt></View>
+                {m === mode ? <Check size={20} color={p.violet} /> : null}
+              </Item>
+            ))}
+          </View>
+        </Sheet>
+      ) : null}
       {reacting ? <ReactionSheet onClose={() => setReacting(false)} onPick={(emoji) => onSend({ content: emoji })} /> : null}
       {choosing ? (
         <Sheet title={t('chat.attach')} onClose={() => setChoosing(false)}>
