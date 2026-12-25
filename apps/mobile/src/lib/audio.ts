@@ -5,8 +5,9 @@ import { File, Paths } from 'expo-file-system';
 import * as Speech from 'expo-speech';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
-import { speakable, type Api, type Locale } from '@whsto/core';
+import { RELATIVES, speakable, voiceFor, type Api, type FamilyId, type Locale, type ReactionId } from '@whsto/core';
 import { uploadForm, type Upload } from '@whsto/core/react';
+import { useLook } from './character';
 import { toUpload } from './pick';
 
 const SPEECH_DB = -32;
@@ -83,13 +84,15 @@ export const transcribe = async (api: Api, file: Upload) =>
 const LANGUAGE: Record<Locale, string> = { ar: 'ar-SA', en: 'en-US', fr: 'fr-FR' };
 export const speechLanguage = (locale: Locale) => LANGUAGE[locale];
 
+export interface Manner { who?: FamilyId; mood?: ReactionId | null }
 /** Reads text aloud with the server's voice, or the device's own when none is connected. */
 export function useSpeaker(api: Api, serverVoice: boolean, locale: Locale) {
   const [speaking, setSpeaking] = useState(false);
   const stopCurrent = useRef<(() => void) | null>(null);
+  const look = useLook();
   const stop = useCallback(() => stopCurrent.current?.(), []);
 
-  const speak = useCallback(async (markdown: string): Promise<void> => {
+  const speak = useCallback(async (markdown: string, { who = 'whsto', mood = null }: Manner = {}): Promise<void> => {
     stopCurrent.current?.();
     const text = speakable(markdown);
     if (!text) return;
@@ -104,7 +107,7 @@ export function useSpeaker(api: Api, serverVoice: boolean, locale: Locale) {
     };
     try {
       if (serverVoice && Platform.OS !== 'web') {
-        const response = await api.raw('POST', '/v1/voice/speak', { text }, abort.signal);
+        const response = await api.raw('POST', '/v1/voice/speak', { text, ...(who === 'whsto' ? {} : { who }), ...(mood ? { mood } : {}) }, abort.signal);
         const file = new File(Paths.cache, `speech-${Date.now()}.${response.headers.get('content-type')?.includes('wav') ? 'wav' : 'mp3'}`);
         file.write(new Uint8Array(await response.arrayBuffer()));
         const player = createAudioPlayer(file.uri);
@@ -115,7 +118,8 @@ export function useSpeaker(api: Api, serverVoice: boolean, locale: Locale) {
         file.delete();
       } else {
         const language = /[\u0600-\u06FF]/.test(text) ? LANGUAGE.ar : locale === 'ar' ? LANGUAGE.en : LANGUAGE[locale];
-        Speech.speak(text.slice(0, Speech.maxSpeechInputLength), { language, onDone: () => done(), onStopped: () => done(), onError: () => done() });
+        const { pitch, speed } = voiceFor(who === 'whsto' ? look : RELATIVES[who], mood);
+        Speech.speak(text.slice(0, Speech.maxSpeechInputLength), { language, pitch, rate: speed, onDone: () => done(), onStopped: () => done(), onError: () => done() });
         await ended;
       }
     } catch (error) {
@@ -123,7 +127,7 @@ export function useSpeaker(api: Api, serverVoice: boolean, locale: Locale) {
     } finally {
       setSpeaking(false);
     }
-  }, [api, serverVoice, locale]);
+  }, [api, serverVoice, locale, look]);
   useEffect(() => stop, [stop]);
   return { speak, stop, speaking };
 }

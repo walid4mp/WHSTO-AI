@@ -1,8 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import { fileTypeFromBuffer } from 'file-type';
-import { MAX_AUDIO_BYTES, speakRequestSchema } from '@whsto/core';
+import { MAX_AUDIO_BYTES, readCharacter, RELATIVES, speakRequestSchema, voiceFor } from '@whsto/core';
 import { aiRateLimit, callContext, consume, release } from '../context.ts';
+import { ok } from '../db.ts';
 import { AppError } from '../errors.ts';
+import { inVoice } from '../media/audio.ts';
 
 export async function voiceRoutes(app: FastifyInstance) {
   const { ai } = app.services;
@@ -26,11 +28,14 @@ export async function voiceRoutes(app: FastifyInstance) {
   });
 
   app.post('/voice/speak', aiRateLimit, async (request, reply) => {
-    const { text } = speakRequestSchema.parse(request.body);
+    const { text, who, mood } = speakRequestSchema.parse(request.body);
     if (!await ai.can('tts')) throw new AppError(503, 'ai_unavailable');
+    const settings = readCharacter(ok(await request.user.db.from('profiles').select('character').eq('id', request.user.id).single()).character);
+    const speaker = who === 'whsto' ? settings : RELATIVES[who];
     await consume(app, request.user.id, 'voice');
     try {
-      const audio = await ai.speak(text, 'warm', callContext(request, reply, 'speak'));
+      const ctx = callContext(request, reply, 'speak');
+      const audio = await inVoice(await ai.speak(text, speaker.voice, ctx), voiceFor(speaker, mood), ctx.signal, (err) => request.log.warn({ err }, 'could not change the voice'));
       return await reply.type(audio.mime).send(audio.data);
     } catch (error) {
       await release(app, request.user.id, 'voice');

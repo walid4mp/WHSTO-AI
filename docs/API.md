@@ -39,7 +39,8 @@ Errors look like `{ "error": { "code": "usage_limit", "details": {} } }`. Codes 
 | `GET /actions/:id/logs` | Audit log |
 | `POST /studio`, `POST /search` | Event streams |
 | `POST /voice/transcribe` | Multipart `audio`, 10 MB |
-| `POST /voice/speak` | Audio for up to 4,000 characters |
+| `POST /voice/speak` | Audio for up to 4,000 characters, in the voice, pitch and speed of the user's settings. `who` reads as a relative, `mood` as a feeling |
+| `POST /character/family-talk` | A short conversation of the virtual family about a `topic`. Costs one message. Every speaker and movement comes from the fixed list |
 | `GET /notifications`, `POST /notifications/read` | In-app notices |
 | `POST, DELETE /push-tokens` | Register or forget a phone |
 | `GET /media?kind=image\|video\|audio`, `GET /media/:id` | Creations with their state and a private link to the marked file |

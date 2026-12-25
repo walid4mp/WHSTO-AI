@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import ExcelJS from 'exceljs';
 import type { FastifyInstance } from 'fastify';
-import { reactionInAnswer, reactionReply, type StreamEvent } from '@whsto/core';
+import { DEFAULT_CHARACTER, reactionInAnswer, reactionReply, type StreamEvent } from '@whsto/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createMock } from '../../src/ai/providers/mock.ts';
 import type { TextRequest } from '../../src/ai/types.ts';
@@ -26,6 +26,7 @@ beforeAll(async () => {
   user = await createUser(url);
 });
 afterAll(() => app?.close());
+const textOf = (events: StreamEvent[]) => pick(events, 'delta').map((e) => e.text).join('');
 /** Chat allows 20 messages a minute per user, so chat-heavy groups each get their own. */
 const freshUser = () => beforeAll(async () => { user = await createUser(url); });
 /** What the model was sent for the latest chat message (title requests have no tools). */
@@ -84,7 +85,6 @@ describe('profile', () => {
 describe('chat', () => {
   it('answers emoji and orders for the character without a model or a message from the allowance', async () => {
     const mine = await createUser(url);
-    const textOf = (events: StreamEvent[]) => pick(events, 'delta').map((e) => e.text).join('');
     const used = async () => (await mine.json('GET', '/v1/usage')).body;
     const before = await used();
     const calls = requests.length;
@@ -167,6 +167,48 @@ describe('chat', () => {
     expect(pick(await user.chat('News'), 'sources')).toHaveLength(0);
     const events = await user.chat('News', { search: true });
     expect(pick(events, 'sources')[0]!.sources[0]).toMatchObject({ url: 'https://example.com/one' });
+  });
+});
+
+describe('character', () => {
+  it('keeps the choices a person made, and nothing else', async () => {
+    const mine = await createUser(url);
+    const { body } = await mine.json('GET', '/v1/me');
+    expect(body.character).toEqual(DEFAULT_CHARACTER);
+    const chosen = { ...DEFAULT_CHARACTER, outfit: 'doctor', pitch: 1.4, family: true };
+    expect((await mine.json('PATCH', '/v1/me', { character: chosen })).body.character).toEqual(chosen);
+    for (const bad of [{ outfit: 'king' }, { pitch: 5 }, { children: 9 }, { clip: 'fly' }]) expect((await mine.json('PATCH', '/v1/me', { character: { ...chosen, ...bad } })).status).toBe(400);
+    // Written around the API: refused by the database, or read as the usual.
+    expect((await mine.db.from('profiles').update({ character: [] }).eq('id', mine.id)).error).not.toBeNull();
+    expect((await mine.db.from('profiles').update({ character: { outfit: 'x'.repeat(2000) } }).eq('id', mine.id)).error).not.toBeNull();
+    await mine.db.from('profiles').update({ character: { outfit: 'king' } }).eq('id', mine.id);
+    expect((await mine.json('GET', '/v1/me')).body.character).toEqual(DEFAULT_CHARACTER);
+  });
+  it('changes clothes from the chat without a model or the allowance', async () => {
+    const mine = await createUser(url);
+    const before = (await mine.json('GET', '/v1/usage')).body;
+    expect(textOf(await mine.chat('Dress as a doctor'))).toContain('Doctor');
+    expect((await mine.json('GET', '/v1/me')).body.character.outfit).toBe('doctor');
+    expect(textOf(await mine.chat('غيّر ملابسك'))).toContain('مهندس');
+    expect((await mine.json('GET', '/v1/me')).body.character.outfit).toBe('engineer');
+    expect(textOf(await mine.chat('Dance then sit down'))).toBe(reactionReply(['dance', 'sit'], 'x', 'en'));
+    expect(textOf(await mine.chat('Show your family'))).toContain('family');
+    expect((await mine.json('GET', '/v1/usage')).body).toEqual(before);
+  });
+  it('lets the family talk, and drops people and movements that do not exist', async () => {
+    const mine = await createUser(url);
+    const { status, body } = await mine.json('POST', '/v1/character/family-talk', { topic: 'A picnic', children: 1, locale: 'en' });
+    expect(status).toBe(200);
+    expect(body.lines).toEqual([{ who: 'whsto', text: 'Simulated hello', act: 'greet' }, { who: 'luna', text: 'Simulated answer', act: null }, { who: 'zizo', text: 'Simulated joke', act: 'laugh' }]);
+    expect((await mine.json('POST', '/v1/character/family-talk', { topic: '', children: 1, locale: 'en' })).status).toBe(400);
+  });
+  it('speaks in the chosen voice, and in a voice of its own for each relative', async () => {
+    const mine = await createUser(url);
+    const say = async (body: object) => { const r = await mine.call('POST', '/v1/voice/speak', { text: 'hello', ...body }); return [r.status, r.headers.get('content-type'), (await r.arrayBuffer()).byteLength > 500]; };
+    expect(await say({})).toEqual([200, 'audio/wav', true]);
+    expect(await say({ mood: 'sob' })).toEqual([200, 'audio/mpeg', true]);
+    expect(await say({ who: 'zizo' })).toEqual([200, 'audio/mpeg', true]);
+    expect((await say({ who: 'someone' }))[0]).toBe(400);
   });
 });
 

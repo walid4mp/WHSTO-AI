@@ -51,6 +51,12 @@ const results = await page.evaluate(async (ids) => {
     return g.getImageData(0, 0, 160, 180).data;
   };
   const changed = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 60) n++; return n; };
+  /** Eyes over the visor and things in the hand that can be seen now. */
+  const extras = () => {
+    const names = [];
+    character.root.traverse((o) => { if (/^(eyes|prop-)/.test(o.name) && o.visible) names.push(o.name); });
+    return names;
+  };
   character.set('idle');
   run(1);
   const calm = pose();
@@ -59,7 +65,7 @@ const results = await page.evaluate(async (ids) => {
     character.set(id);
     const seconds = m.ACTS[id].seconds;
     run(seconds * .3);
-    const a = { pose: pose(), spots: floating(), pixels: pixels() };
+    const a = { pose: pose(), extras: extras(), spots: floating(), pixels: pixels() };
     // Faces that flutter, roll or blink pass through every shape during the clip.
     const shapes = {};
     let far = 0;
@@ -70,12 +76,10 @@ const results = await page.evaluate(async (ids) => {
       far = Math.max(far, turned(pose(), a.pose));
       most = Math.max(most, floating().length);
     }
-    const eyes = [];
-    character.root.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.visible && o.parent.visible && !o.isSkinnedMesh && o.scale.x > .2) eyes.push(o); });
-    out[id] = { state: character.state, fromIdle: turned(pose(), calm), far, shapes, spots: Math.max(a.spots.length, most), moved: JSON.stringify(a.spots) !== JSON.stringify(floating()), pixels: changed(a.pixels, pixels()), eyes: eyes.length, calls: stage.renderer.info.render.calls };
+    out[id] = { state: character.state, fromIdle: turned(pose(), calm), far, shapes, spots: Math.max(a.spots.length, most), moved: JSON.stringify(a.spots) !== JSON.stringify(floating()), pixels: changed(a.pixels, pixels()), extras: a.extras, calls: stage.renderer.info.render.calls };
     run(seconds * .22 + 1);
     const after = face();
-    Object.assign(out[id], { ended: character.state, leftover: floating().length, face: Object.entries(after).filter(([k, v]) => k !== 'blink' && v > .05).map(([k]) => k), eyesAfter: eyes.filter((e) => e.parent.visible).length });
+    Object.assign(out[id], { ended: character.state, leftover: floating().length, face: Object.entries(after).filter(([k, v]) => k !== 'blink' && v > .05).map(([k]) => k), extrasAfter: extras() });
   }
   return out;
 }, Object.keys(ACTS));
@@ -88,13 +92,13 @@ for (const [id, r] of Object.entries(results)) {
     const act = ACTS[id];
     assert.equal(r.state, id);
     for (const [shape, amount] of Object.entries(act.face)) assert.ok(r.shapes[shape] > amount * .6, `face "${shape}" reached ${r.shapes[shape]?.toFixed(2)} of ${amount}`);
-    assert.ok(r.far > (id === 'doze' ? 1 : 5), `the body turned only ${r.far.toFixed(1)}° during the clip`);
+    assert.ok(r.far > (id === 'doze' || id === 'calm' ? 1 : 5), `the body turned only ${r.far.toFixed(1)}° during the clip`);
     assert.ok(r.fromIdle > 5, `the pose is ${r.fromIdle.toFixed(1)}° from idle`);
     assert.ok(r.spots > 0 && r.moved, `${r.spots} effects, moving: ${r.moved}`);
     assert.ok(r.pixels > 100, `${r.pixels} pixels changed`);
-    assert.equal(r.eyes, act.eyes ? 2 : 0, 'heart or star eyes');
+    assert.deepEqual(r.extras, [...(act.eyes ? ['eyes'] : []), ...(act.prop ? [`prop-${act.prop}`] : [])], 'eyes and things in the hand');
     assert.ok(r.calls < 70, `${r.calls} draw calls`);
-    assert.deepEqual([r.ended, r.leftover, r.face, r.eyesAfter], ['idle', 0, [], 0], 'back to idle');
+    assert.deepEqual([r.ended, r.leftover, r.face, r.extrasAfter], ['idle', 0, [], []], 'back to idle');
     console.log(`ok   ${id}: body ${r.fromIdle.toFixed(0)}°, ${r.spots} effects, ${r.calls} draw calls`);
   } catch (e) {
     failed++;

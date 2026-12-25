@@ -1,9 +1,10 @@
+import { spawnSync } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, expect, it } from 'vitest';
 import { createGeminiVoice } from '../../src/ai/providers/gemini-voice.ts';
 import { createOpenAi } from '../../src/ai/providers/openai.ts';
-import { toSrt } from '../../src/media/audio.ts';
+import { inVoice, toSrt, wav } from '../../src/media/audio.ts';
 
 let server: Server | undefined;
 afterEach(() => server?.close());
@@ -46,4 +47,27 @@ it('asks Whisper for times, and only Whisper', async () => {
 });
 it('writes subtitle times past an hour, and never a line of no length', () => {
   expect(toSrt([{ start: 3661.5, end: 3661.5, text: ' two\nlines ' }])).toBe('1\n01:01:01,500 --> 01:01:01,800\ntwo lines\n');
+});
+it('changes how high and how fast a voice is, each without the other', async () => {
+  const samples = Buffer.alloc(24000 * 2 * 2);
+  for (let i = 0; i < samples.length / 2; i++) samples.writeInt16LE(Math.round(Math.sin((i / 24000) * 400 * 2 * Math.PI) * 9000), i * 2);
+  const audio = { data: wav(samples, 24000), mime: 'audio/wav' };
+  const fail = (e: unknown) => { throw e; };
+  const measure = async (pitch: number, speed: number) => {
+    const { data } = await inVoice(audio, { pitch, speed }, signal, fail);
+    const raw = spawnSync('ffmpeg', ['-loglevel', 'error', '-i', '-', '-f', 's16le', '-ar', '24000', '-ac', '1', '-'], { input: data }).stdout;
+    let crossings = 0;
+    for (let i = 24000; i < 36000; i++) if (raw.readInt16LE(i * 2 - 2) < 0 !== raw.readInt16LE(i * 2) < 0) crossings++;
+    return { seconds: raw.length / 48000, hertz: crossings };
+  };
+  const high = await measure(1.5, 1);
+  expect(high.seconds).toBeCloseTo(2, 0);
+  expect(Math.abs(high.hertz - 600)).toBeLessThan(25);
+  const slow = await measure(1, .5);
+  expect(slow.seconds).toBeGreaterThan(3.8);
+  expect(Math.abs(slow.hertz - 400)).toBeLessThan(25);
+  expect(await inVoice(audio, { pitch: 1, speed: 1 }, signal, fail)).toBe(audio);
+  let told = false;
+  expect(await inVoice({ data: Buffer.from('x'), mime: 'audio/wav' }, { pitch: 2, speed: 1 }, signal, () => { told = true; })).toMatchObject({ mime: 'audio/wav' });
+  expect(told).toBe(true);
 });

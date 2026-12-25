@@ -4,10 +4,12 @@ import {
   Points, PointsMaterial, Scene, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector3, WebGLRenderer, type Texture,
 } from 'three';
 
-export type View = 'full' | 'orbit' | 'bust' | 'face';
+import { ROOM } from './family-spots.ts';
+
+export type View = 'family' | 'full' | 'orbit' | 'bust' | 'face';
 /** Height of the picture in model units, and the height it is centred on. */
 const VIEWS: Record<View, { size: number; y: number; lift: number }> = {
-  full: { size: 5.25, y: 2.2, lift: .35 }, orbit: { size: 5.9, y: 1.95, lift: 1.35 }, bust: { size: 3.3, y: 2.95, lift: .15 }, face: { size: 2.7, y: 3.12, lift: .1 },
+  family: ROOM, full: { size: 5.25, y: 2.2, lift: .35 }, orbit: { size: 5.9, y: 1.95, lift: 1.35 }, bust: { size: 3.3, y: 2.95, lift: .15 }, face: { size: 2.7, y: 3.12, lift: .1 },
 };
 const FOV = 26;
 const drop = (o: Mesh | Points) => { o.geometry.dispose(); (o.material as MeshBasicMaterial).dispose(); };
@@ -218,7 +220,7 @@ export class Stage {
       this.shot[k] = snap ? to : MathUtils.damp(this.shot[k], to, 4, dt);
     }
     // Narrow frames step back so the sides are not cut.
-    const need = this.view === 'orbit' ? 1 : this.view === 'full' ? .72 : 1.12;
+    const need = this.view === 'family' ? 1.3 : this.view === 'orbit' ? 1 : this.view === 'full' ? .72 : 1.12;
     const size = this.shot.size * Math.max(1, need / this.aspect);
     const distance = size / (2 * Math.tan(MathUtils.degToRad(FOV / 2)));
     this.camera.position.set(0, this.shot.y + this.shot.lift * distance / 11, distance);

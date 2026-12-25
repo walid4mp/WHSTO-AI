@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { MAX_IMAGE_BYTES, profileUpdateSchema, type Profile } from '@whsto/core';
+import { MAX_IMAGE_BYTES, profileUpdateSchema, readCharacter, type Profile } from '@whsto/core';
 import { forgetUser } from '../auth.ts';
 import { strictRateLimit, type User } from '../context.ts';
 import { ok, type Db } from '../db.ts';
@@ -10,7 +10,7 @@ import { AppError, notFound } from '../errors.ts';
 import { detectFile } from '../files/detect.ts';
 import { MEDIA_COLUMNS } from '../media/jobs.ts';
 
-const COLUMNS = 'id, display_name, avatar_path, locale, theme, timezone, memory_enabled, notifications_enabled';
+const COLUMNS = 'id, display_name, avatar_path, locale, theme, timezone, memory_enabled, notifications_enabled, character';
 const EXPORTED = ['profiles', 'conversations', 'messages', 'attachments', 'memories', 'tasks', 'reminders',
   'documents', 'action_proposals', 'action_logs', 'usage_records', 'media'];
 
@@ -29,7 +29,7 @@ export async function accountRoutes(app: FastifyInstance) {
   async function present(user: User, row: Record<string, unknown>): Promise<Profile> {
     const { avatar_path, ...rest } = row;
     const signed = avatar_path ? await admin.storage.from('avatars').createSignedUrl(avatar_path as string, 3600) : null;
-    return { ...rest, email: user.email, role: user.role, avatar_url: signed?.data?.signedUrl ?? null } as Profile;
+    return { ...rest, character: readCharacter(rest.character), email: user.email, role: user.role, avatar_url: signed?.data?.signedUrl ?? null } as Profile;
   }
   const profile = async (user: User) => ok(await user.db.from('profiles').select(COLUMNS).eq('id', user.id).single());
 

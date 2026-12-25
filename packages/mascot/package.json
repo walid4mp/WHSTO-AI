@@ -3,13 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts", "./pictures": "./src/pictures.ts", "./states": "./src/states.ts", "./place": "./src/place.ts", "./assets/*": "./assets/*" },
+  "exports": { ".": "./src/index.ts", "./pictures": "./src/pictures.ts", "./states": "./src/states.ts", "./place": "./src/place.ts", "./family-spots": "./src/family-spots.ts", "./assets/*": "./assets/*" },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
     "test:reactions": "node test/reactions.browser.mjs",
     "pack": "node scripts/pack.mjs",
     "render": "node scripts/render.mjs",
+    "films": "node scripts/films.mjs",
     "build:site": "node scripts/site.mjs"
   },
   "dependencies": { "@whsto/core": "*", "three": "^0.180.0" },

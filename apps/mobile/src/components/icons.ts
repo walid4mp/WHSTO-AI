@@ -69,3 +69,6 @@ export { default as X } from 'lucide-react-native/icons/x';
 export { default as Minimize2 } from 'lucide-react-native/icons/minimize-2';
 export { default as AudioLines } from 'lucide-react-native/icons/audio-lines';
 export { default as Captions } from 'lucide-react-native/icons/captions';
+export { default as Shirt } from 'lucide-react-native/icons/shirt';
+export { default as Minus } from 'lucide-react-native/icons/minus';
+export { default as MessagesSquare } from 'lucide-react-native/icons/messages-square';

@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { chatRequestSchema, reactionOnly, reactionReply, type ActionType, type Conversation, type Message, type Mode, type Source } from '@whsto/core';
+import { characterOrder, chatRequestSchema, orderReply, randomReaction, reactionPlan, reactionReply, readCharacter, type ActionType, type Conversation, type Message, type Mode, type Source } from '@whsto/core';
 import type { ToolSpec } from '../ai/types.ts';
 import { aiRateLimit, callContext, consume, release } from '../context.ts';
 import { ok } from '../db.ts';
@@ -38,7 +38,9 @@ export async function chatRoutes(app: FastifyInstance) {
     const search = body.search || body.mode === 'research';
 
     // An emoji or an order for the character needs no AI model, so it costs nothing and always works.
-    const reaction = !body.regenerate && !body.attachment_ids.length ? reactionOnly(body.content) : null;
+    const forCharacter = !body.regenerate && !body.attachment_ids.length;
+    const plan = forCharacter ? reactionPlan(body.content, randomReaction) : [];
+    const reaction = plan.length > 0 || (forCharacter && characterOrder(body.content, 'classic') !== null);
     // Everything that can be refused is refused here, as a normal HTTP error.
     if (!reaction && !await ai.can('text')) throw new AppError(503, 'ai_unavailable');
     if (!reaction && search && !await ai.can('search')) throw new AppError(503, 'ai_unavailable');
@@ -50,7 +52,7 @@ export async function chatRoutes(app: FastifyInstance) {
       if (files.length !== new Set(body.attachment_ids).size) throw new AppError(404, 'not_found');
       if (files.some((f) => f.kind === 'image') && !await ai.can('text', { vision: true })) throw new AppError(503, 'ai_unavailable');
     }
-    const profile = ok(await db.from('profiles').select('display_name, memory_enabled').eq('id', user.id).single());
+    const profile = ok(await db.from('profiles').select('display_name, memory_enabled, character').eq('id', user.id).single());
     if (!reaction) await consume(app, user.id, 'message');
 
     const isNew = !conversation;
@@ -95,7 +97,10 @@ export async function chatRoutes(app: FastifyInstance) {
     stream.send({ type: 'start', conversation, user_message_id: userMessageId, assistant_id: assistant.id });
 
     if (reaction) {
-      const content = reactionReply(reaction, body.content, body.locale);
+      const now = readCharacter(profile.character);
+      const order = plan.length ? null : characterOrder(body.content, now.outfit);
+      if (order?.kind === 'outfit') ok(await db.from('profiles').update({ character: { ...now, outfit: order.outfit } }).eq('id', user.id).select('id'));
+      const content = order ? orderReply(order, body.content, body.locale) : reactionReply(plan, body.content, body.locale);
       const { error } = await admin.from('messages').update({ status: 'complete', content }).eq('id', assistant.id).eq('user_id', user.id);
       if (error) request.log.error({ err: error }, 'could not save the answer');
       stream.send({ type: 'delta', text: content });

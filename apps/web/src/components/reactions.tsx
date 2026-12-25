@@ -1,10 +1,11 @@
 'use client';
 import { SmilePlus } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import { REACTION_IDS, REACTIONS, reactionEmoji } from '@whsto/core';
+import { REACTION_IDS, REACTIONS, reactionEmoji, voiceFor } from '@whsto/core';
 import { ACTS, isReaction, onReact } from '@whsto/mascot/states';
 import { speechFor } from '@/lib/audio';
 import { asset } from '@/lib/base';
+import { useLook } from '@/lib/character';
 import { usePreferences } from '@/lib/preferences';
 import { usePopover } from './popover';
 import { IconButton } from './ui';
@@ -12,6 +13,7 @@ import { IconButton } from './ui';
 /** Plays what the character's reactions sound like. `quiet` is for a spoken conversation, where the answer matters more. */
 export function useReactionSound({ quiet = false, hush = false }: { quiet?: boolean; hush?: boolean } = {}) {
   const { mascot, reactionSound, locale } = usePreferences();
+  const look = useLook();
   const player = useRef<HTMLAudioElement | null>(null);
   useEffect(() => {
     if (!mascot || reactionSound === 'off') return;
@@ -25,7 +27,7 @@ export function useReactionSound({ quiet = false, hush = false }: { quiet?: bool
       if (voice && 'speechSynthesis' in window) {
         audio.onended = () => {
           speechSynthesis.cancel();
-          speechSynthesis.speak(speechFor(REACTIONS[state].say[locale], locale));
+          speechSynthesis.speak(speechFor(REACTIONS[state].say[locale], locale, voiceFor(look, state)));
         };
       }
       // Browsers refuse sound until the first tap on the page.
@@ -36,7 +38,7 @@ export function useReactionSound({ quiet = false, hush = false }: { quiet?: bool
       if (player.current) player.current.onended = null;
       player.current?.pause();
     };
-  }, [mascot, reactionSound, quiet, locale]);
+  }, [mascot, reactionSound, quiet, locale, look]);
   // The microphone must not hear it.
   useEffect(() => {
     if (hush) player.current?.pause();

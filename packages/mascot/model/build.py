@@ -63,6 +63,12 @@ MATERIALS = {
     'shirt': material('shirt', '#f0eff6', .7),
     'cloth': material('cloth', '#15131f', .5),
     'pants': material('pants', '#100f18', .7),
+    # Clothes only, so an outfit can change them and leave the character itself alone.
+    'trim': material('trim', '#8a4bff', .4, glow=.9, glow_color='#6a2bff'),
+    'mark': material('mark', '#cdb0ff', .4, glow=.4, glow_color='#a779ff'),
+    'label': material('label', '#fffffe', .4, glow=.6, glow_color='#ffffff'),
+    'accent': material('accent', '#e0315f', .55),
+    'accent2': material('accent2', '#ffd24a', .5),
     'black': material('black', '#0b0a12', .22, coat=.8),
     'lens': material('lens', '#1a0b3a', .06, metal=.35, coat=1),
     'purple': material('purple', '#6a2bea', .4),
@@ -518,7 +524,8 @@ for s in (1, -1):
 band = [Vector((sin(a) * 1.125, .12, 2.96 + cos(a) * .985)) for a in [-1.36 + 2.72 * i / 40 for i in range(41)]]
 body.add(*tube(band, .062, 12, squash=((0, 1, 0), 1.9)), 'black', 'head')
 
-# Crown
+# Crown: a part of its own, because the family does not wear one
+crown = Part('crown')
 tilt = Matrix.Translation(Vector((-.2, .02, 3.78))) @ Matrix.Rotation(-.2, 4, 'Y') @ Matrix.Rotation(-.06, 4, 'X')
 POINTS, CR = 6, .43
 
@@ -538,20 +545,20 @@ def crown_wall(u, v):
 
 
 v, f = grid(crown_wall, 72, 12, close_u=True, flip=False)
-body.add(v, f, 'gold', 'head')
+crown.add(v, f, 'gold', 'head')
 for z, r in ((.01, .042), (.11, .018)):
     ring = [tilt @ Vector(((CR + .005) * sin(a), -(CR + .005) * cos(a), z)) for a in [2 * pi * i / 56 for i in range(56)]]
-    body.add(*tube(ring, r, 10, closed=True), 'gold', 'head')
+    crown.add(*tube(ring, r, 10, closed=True), 'gold', 'head')
 for i in range(POINTS):
     a = 2 * pi * i / POINTS
     r = CR + .125
-    body.add(*ellipsoid(tilt @ Vector((r * sin(a), -r * cos(a), crown_top(a) + .035)), (.062,) * 3, nu=16, nv=10), 'gold', 'head')
+    crown.add(*ellipsoid(tilt @ Vector((r * sin(a), -r * cos(a), crown_top(a) + .035)), (.062,) * 3, nu=16, nv=10), 'gold', 'head')
 gem, gem_axis = [], tilt @ Vector((0, -(CR + .05), .215))
 for x, z, y in ((0, .11, 0), (.075, 0, 0), (0, -.11, 0), (-.075, 0, 0), (0, 0, -.045)):
     gem.append(tilt @ Vector((x, -(CR + .045) + y, .215 + z)))
-body.add(gem, [[0, 3, 4], [3, 2, 4], [2, 1, 4], [1, 0, 4]], 'glow', 'head')
+crown.add(gem, [[0, 3, 4], [3, 2, 4], [2, 1, 4], [1, 0, 4]], 'glow', 'head')
 frame = [tilt @ Vector((x * 1.12, -(CR + .035), .215 + z * 1.12)) for x, z in ((0, .11), (.075, 0), (0, -.11), (-.075, 0))]
-body.add(*tube(frame, .013, 8, closed=True), 'gold', 'head')
+crown.add(*tube(frame, .013, 8, closed=True), 'gold', 'head')
 
 # Sunglasses, pushed up on the forehead. The shape key `cool` brings them down over the eyes.
 shades = Part('shades')
@@ -644,7 +651,7 @@ stripe = [outer(u / 60, .13) * 1 for u in range(61)]
 for part_range in ((3, 17), (43, 57)):
     line = [Vector((p.x * 1.025, p.y * 1.025, 1.225)) for p in hem[part_range[0]:part_range[1]]]
     line = [Vector((p.x * 1.062, p.y * 1.062, 1.2)) for p in hem[part_range[0]:part_range[1]]]
-    body.add(*tube(line, .02, 8, squash=((0, 0, 1), 1.1)), 'glow', torso_weight)
+    body.add(*tube(line, .02, 8, squash=((0, 0, 1), 1.1)), 'trim', torso_weight)
 
 
 def collar(rad, lift, flip):
@@ -680,8 +687,8 @@ def chest_front(x, z):
     return Vector((x, -math.sqrt(max(r * r - x * x, 0)) * SQ - .002, z))
 
 
-stick_on(body, w_shape(), chest_front, 'lilac', torso_weight, .03, .17, (-.435, 1.68), .1)
-stick_on(body, text_shape('WHSTO AI', .25), chest_front, 'white', torso_weight, .03, 1, (-.435, 1.545))
+stick_on(body, w_shape(), chest_front, 'mark', torso_weight, .03, .17, (-.435, 1.68), .1)
+stick_on(body, text_shape('WHSTO AI', .25), chest_front, 'label', torso_weight, .03, 1, (-.435, 1.545))
 
 # Chain and medallion
 chain = curve_through([(-.27, -.27, 2.13), (-.21, -.4, 1.98), (-.1, -.455, 1.87), (0, -.475, 1.835), (.1, -.455, 1.87), (.21, -.4, 1.98), (.27, -.27, 2.13)], 44)
@@ -711,7 +718,7 @@ for tag, s in (('L', 1), ('R', -1)):
         r *= 1 - .28 * smooth(.82, 1.0, d) - .35 * smooth(.02, -.16, d)
         return r + .009 * sin(d * 30) * smooth(.1, .4, d)
     body.add(*tube(along, sleeve, 26), 'cloth', arm_weight)
-    for d, r, mat, thick in ((.985, .195, 'cloth', .052), (.86, .292, 'glow', .016), (.16, .287, 'glow', .012)):
+    for d, r, mat, thick in ((.985, .195, 'cloth', .052), (.86, .292, 'trim', .016), (.16, .287, 'trim', .012)):
         o = base + axis * d
         n1 = axis.orthogonal().normalized()
         n2 = axis.cross(n1)
@@ -748,7 +755,7 @@ for tag, s in (('L', 1), ('R', -1)):
     line = [Vector((s * (.24 + .12 * smooth(1.0, .5, z)), .01, z)) for z in [1.0 - .7 * i / 18 for i in range(19)]]
     body.add(*tube(line, lambda t: .235 + .03 * t + .012 * sin(t * 22) * t, 24), 'pants', leg_weight)
     seam = [p + Vector((s * (.248 + .03 * i / 18 + .012 * sin(i / 18 * 22) * i / 18), 0, 0)) for i, p in enumerate(line)][3:16]
-    body.add(*tube(seam, .014, 6, squash=((0, 1, 0), 1.6)), 'glow', leg_weight)
+    body.add(*tube(seam, .014, 6, squash=((0, 1, 0), 1.6)), 'trim', leg_weight)
 
     out = Matrix.Rotation(s * .2, 3, 'Z')
     foot = Vector((s * .37, -.17, 0))
@@ -806,9 +813,176 @@ for tag, s in (('L', 1), ('R', -1)):
         v, f = grid(panel, 10, 5, flip=q > 0)
         body.add(v, f, 'lilac', b)
 
+# ---------------------------------------------------------------- wardrobe and family: hidden until worn
+extras = {}
+
+
+def extra(name):
+    return extras.setdefault(name, Part(name))
+
+
+def chest_side(x, z, lift=.0):
+    p = chest_front(x, z)
+    return Vector((p.x, p.y - lift, p.z))
+
+
+def back_side(x, z):
+    """Just behind the jacket's back, read from behind."""
+    p = chest_front(-x, z)
+    return Vector((p.x, -p.y + .012, p.z))
+
+
+stick_on(extra('wear-back'), w_shape(), back_side, 'mark', torso_weight, .04, .5, (0, 1.62))
+
+# Doctor: a cross on the chest and a stethoscope
+stick_on(extra('wear-doctor'), ([Vector((x, y, 0)) for x, y in ((-.3, .1), (-.1, .1), (-.1, .3), (.1, .3), (.1, .1), (.3, .1), (.3, -.1), (.1, -.1), (.1, -.3), (-.1, -.3), (-.1, -.1), (-.3, -.1))],
+                                [[0, 1, 10, 11], [2, 3, 8, 9], [4, 5, 6, 7]]), chest_front, 'accent', torso_weight, .03, .26, (.435, 1.64))
+steth = curve_through([(-.4, .1, 2.2), (-.36, -.32, 2.14), (-.24, -.56, 1.9), (-.1, -.6, 1.62), (0, -.6, 1.52), (.1, -.6, 1.62), (.24, -.56, 1.9), (.36, -.32, 2.14), (.4, .1, 2.2)], 40)
+extra('wear-doctor').add(*tube(steth, .026, 8), 'black', 'chest')
+extra('wear-doctor').add(*tube(curve_through([(0, -.6, 1.52), (.02, -.6, 1.42), (.09, -.6, 1.36)], 8), .026, 8), 'black', 'chest')
+v, f = ellipsoid((.13, -.6, 1.33), (.085, .035, .085), .5, 1, 20, 10)
+extra('wear-doctor').add(v, f, 'ice', 'chest')
+
+# Engineer: bright bands on the jacket, a tool pouch and a wrench
+for z in (1.36, 1.86):
+    for lo, hi in ((.02, .98),):
+        prof = profile(JACKET, 60)
+        r_at = min(prof, key=lambda q: abs(q[1] - z))[0] + .012
+        g = gap(z)
+        band_line = [Vector((r_at * sin(a), -r_at * cos(a) * SQ, z)) for a in [g + (2 * pi - 2 * g) * (lo + (hi - lo) * i / 50) for i in range(51)]]
+        extra('wear-engineer').add(*tube(band_line, .034, 8, squash=((0, 0, 1), 1.5)), 'accent2', torso_weight)
+for s in (1, -1):
+    v, f = ellipsoid((s * .5, -.22, 1.02), (.11, .1, .14), .3, .3, 20, 12)
+    extra('wear-engineer').add(v, f, 'accent', 'hips')
+    v, f = ellipsoid((s * .515, -.235, 1.13), (.12, .11, .035), .3, .3, 20, 10)
+    extra('wear-engineer').add(v, f, 'black', 'hips')
+extra('wear-engineer').add(*capsule((-.52, -.24, 1.1), (-.54, -.26, 1.32), .028), 'ice', 'hips')
+jaw = [Vector((-.545 + .062 * cos(a), -.262, 1.385 + .062 * sin(a))) for a in [math.radians(130 + 280 * i / 16) for i in range(17)]]
+extra('wear-engineer').add(*tube(jaw, .024, 8), 'ice', 'hips')
+
+# Programmer: code on the chest
+stick_on(extra('wear-programmer'), text_shape('</>', .3), chest_front, 'trim', torso_weight, .03, 1, (.435, 1.64))
+
+# Business: a tie behind the medallion
+def tie(u, w):
+    z = 2.03 - .78 * w
+    half = (.052 if w < .08 else .042 + .055 * smooth(.08, .8, w)) * (1 if w < .86 else (1 - w) / .14 + .02)
+    return Vector(((u * 2 - 1) * half, -.425 - .03 * smooth(0, .3, w) - .012 * (1 - (u * 2 - 1) ** 2), z))
+
+
+v, f = grid(tie, 8, 24, flip=True)
+extra('wear-business').add(v, f, 'accent', torso_weight)
+v, f = ellipsoid((0, -.425, 2.0), (.07, .05, .06), .5, .6, 16, 10)
+extra('wear-business').add(v, f, 'accent', 'chest')
+v, f = grid(lambda u, w: Vector((.3 + .16 * u, chest_front(.3 + .16 * u, 1.74).y - .006, 1.7 + (.03 + .085 * (1 - abs(u - .5) * 2)) * w)), 8, 2, flip=True)
+extra('wear-business').add(v, f, 'accent', torso_weight)
+
+# Sport: a number
+stick_on(extra('wear-sport'), text_shape('10', .27), chest_front, 'label', torso_weight, .03, 1, (.435, 1.64))
+
+# Winter: a scarf with fringes, and fur on the hem
+ring = [Vector((.46 * sin(a), -.42 * cos(a) + .02, 2.2 + .05 * cos(a * 2) - .06 * cos(a))) for a in [2 * pi * i / 40 for i in range(40)]]
+extra('wear-winter').add(*tube(ring, lambda t: .125 + .012 * sin(t * 60), 14, closed=True), 'accent', 'chest')
+fall_line = curve_through([(.2, -.42, 2.12), (.25, -.6, 1.95), (.27, -.62, 1.65), (.28, -.6, 1.36)], 16)
+extra('wear-winter').add(*tube(fall_line, .115, 12, squash=((0, 1, 0), .42)), 'accent', torso_weight)
+for z in (1.5, 1.62):
+    extra('wear-winter').add(*tube([Vector((.155 + .24 * i / 6, -.662 + .02 * abs(i - 3) / 3, z)) for i in range(7)], .017, 6), 'accent2', torso_weight)
+for i in range(5):
+    x = .19 + i * .045
+    extra('wear-winter').add(*capsule((x, -.6, 1.35), (x + .004, -.6, 1.25), .018), 'accent2', torso_weight)
+
+# Summer: a garland of flowers
+for i in range(16):
+    a = 2 * pi * (i + .5) / 16
+    c0 = Vector((.47 * sin(a), -.46 * cos(a) - .02, 2.1 + .05 * cos(2 * a) - .16 * max(0, cos(a))))
+    turn = Matrix.Rotation(a, 3, 'Z') @ Matrix.Rotation(pi / 2, 3, 'X')
+    for k in range(5):
+        b = 2 * pi * k / 5
+        v, f = ellipsoid(c0 + turn @ Vector((.055 * cos(b), .055 * sin(b), 0)), (.046, .046, .03), nu=10, nv=6)
+        extra('wear-summer').add(v, f, 'accent' if i % 2 else 'accent2', 'chest')
+    v, f = ellipsoid(c0 + turn @ Vector((0, 0, .02)), (.035,) * 3, nu=10, nv=6)
+    extra('wear-summer').add(v, f, 'accent2' if i % 2 else 'white', 'chest')
+
+# Hero: a cape with the W
+def cape(lift):
+    def fn(u, w):
+        a = (u * 2 - 1) * (1.15 + .1 * w)
+        z = 2.12 - 1.66 * w
+        r = .74 + .34 * w ** 1.2 + lift + .035 * sin(u * 26) * w
+        return Vector((r * sin(a) * (.92 + .12 * w), r * cos(a) * .82 + .02, z))
+    return fn
+
+
+def cape_weight(p):
+    a = smooth(1.0, 1.9, p.z)
+    return {'chest': a, 'hips': 1 - a}
+
+
+v, f = grid(cape(0), 40, 20)
+extra('wear-hero').add(v, f, 'accent', cape_weight)
+v, f = grid(cape(-.02), 40, 20, flip=True)
+extra('wear-hero').add(v, f, 'accent2', cape_weight)
+extra('wear-hero').add(*tube([cape(-.01)(u / 24, 0) for u in range(25)], .045, 8), 'accent', 'chest')
+
+
+def on_cape(x, y):
+    w = (2.12 - y) / 1.66
+    r = .74 + .34 * w ** 1.2
+    p = cape(.016)(.5 - math.asin(max(-1, min(1, x / r))) / (1.15 + .1 * w) / 2, w)
+    return p
+
+
+stick_on(extra('wear-hero'), w_shape(), on_cape, 'gold', cape_weight, .04, .72, (0, 1.36))
+
+# The family: a bow and lashes, a cap with a propeller, an antenna with a star
+bow_at = Matrix.Translation(Vector((-.3, -.12, 3.86))) @ Matrix.Rotation(-.3, 4, 'Y')
+for s in (1, -1):
+    def wing(u, w, s=s):
+        a = u * 2 * pi
+        k = .1 + .24 * smooth(0, .75, w) * (1 - .55 * smooth(.75, 1, w))
+        return bow_at @ Vector((s * (.04 + .44 * w), cos(a) * k * .55, sin(a) * k * 1.05))
+    v, f = grid(wing, 24, 12, close_u=True)
+    extra('fam-bow').add(*outward(v, f, bow_at @ Vector((s * .22, 0, 0))), 'accent', 'head')
+    v, f = ellipsoid(bow_at @ Vector((s * .475, 0, 0)), (.05, .06, .12), nu=16, nv=10)
+    extra('fam-bow').add(v, f, 'accent', 'head')
+v, f = ellipsoid(bow_at @ Vector((0, -.02, 0)), (.1, .13, .13), .7, .7, 20, 12)
+extra('fam-bow').add(v, f, 'accent2', 'head')
+for s in (1, -1):
+    for k, (dx, dz) in enumerate(((.07, .03), (.075, .075), (.055, .11))):
+        a = math.radians(18 + 26 * k)
+        x0, z0 = EX + cos(a) * ERX * 1.02, EZ + sin(a) * ERZ * 1.02
+        lash = [on_face(s * (x0 + dx * t), z0 + dz * t * t, .05) for t in (0, .35, .7, 1)]
+        extra('fam-lashes').add(*tube(lash, lambda t: .021 * (1 - .75 * t), 8), 'eye', 'head')
+    for r0, x, z in ((.07, .62, 2.72),):
+        v, f = grid(lambda u, w, s=s: on_face(s * (x + cos(u * 2 * pi) * r0 * 1.25 * max(w, .001)), z + sin(u * 2 * pi) * r0 * max(w, .001), .024), 20, 3, close_u=True, flip=s > 0)
+        extra('fam-lashes').add(v, f, 'tongue', 'head')
+
+
+def cap(u, w):
+    a, b = u * 2 * pi, w * pi / 2
+    return Vector((.9 * cos(a) * cos(b) ** .8, .04 + .78 * sin(a) * cos(b) ** .8, 3.6 + .5 * sin(b)))
+
+
+for i in range(8):
+    v, f = grid(lambda u, w, i=i: cap((i + u) / 8, w), 6, 10)
+    extra('fam-cap').add(*outward(v, f, (0, 0, 3.4)), 'accent' if i % 2 else 'accent2', 'head')
+extra('fam-cap').add(*tube([cap(i / 40, 0) for i in range(40)], .05, 8, closed=True), 'accent', 'head')
+extra('fam-cap').add(*capsule((0, .04, 4.08), (0, .04, 4.24), .03), 'black', 'head')
+for s in (1, -1):
+    v, f = ellipsoid((s * .2, .04, 4.26), (.2, .06, .018), nu=20, nv=8, turn=Matrix.Rotation(s * .35, 3, 'X'))
+    extra('fam-cap').add(v, f, 'accent', 'head')
+stick_on(extra('fam-cap'), w_shape(), lambda x, y: Vector((x, .02 - .82 * math.sqrt(max(0, 1 - (x / .9) ** 2 - ((y - 3.6) / .62) ** 2)) - .03, y)), 'label', 'head', .04, .34, (0, 3.8))
+extra('fam-antenna').add(*tube(curve_through([(0, .02, 3.8), (.03, .02, 4.05), (.12, .02, 4.25)], 10), .03, 8), 'black', 'head')
+points = [Vector((.15, .02, 4.4)) + Vector((sin(a) * k, 0, cos(a) * k)) for i in range(10) for a, k in ((i * pi / 5, .19 if i % 2 == 0 else .085),)]
+star = [*points, Vector((.15, -.06, 4.4)), Vector((.15, .1, 4.4))]
+extra('fam-antenna').add(*outward(star, [[i, (i + 1) % 10, 10] for i in range(10)] + [[(i + 1) % 10, i, 11] for i in range(10)]), 'accent2', 'head')
+
 body.build()
 face.build()
 shades.build()
+crown.build()
+for part in extras.values():
+    part.build()
 
 # ---------------------------------------------------------------- animation clips
 # A pose turns bones around the character's own axes, whatever way each bone lies in the rest pose.

@@ -1,27 +1,31 @@
 'use client';
-import { AlarmClock, Eye, EyeOff, Files, Globe, ListTodo, MessageSquare, Mic, Minimize2, PenLine, type LucideIcon } from 'lucide-react';
+import { AlarmClock, Eye, EyeOff, Files, Globe, ListTodo, MessageSquare, Mic, Minimize2, PenLine, Shirt, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react';
 import type { MessageKey, ReactionId } from '@whsto/core';
 import type { Mascot } from '@whsto/mascot/pictures';
 import { freeTop } from '@whsto/mascot/place';
 import { afterAnswer, isLoop, isReaction, loopFor, onReact, SECONDS, type MascotState } from '@whsto/mascot/states';
 import { asset } from '@/lib/base';
+import { useLook } from '@/lib/character';
 import { usePreferences } from '@/lib/preferences';
 import { Button, Dialog, useToast } from './ui';
 
 type Load = (host: HTMLElement) => Promise<Mascot>;
 /** The code and the model load after the page, and nothing waits for them. */
-function useMascot(load: Load, state: MascotState, onReady?: (shown: boolean) => void) {
+function useMascot(load: Load, state: MascotState, onReady?: (shown: boolean) => void, mouth?: RefObject<number | null>) {
   const host = useRef<HTMLDivElement>(null);
   const live = useRef<Mascot | null>(null);
   const wanted = useRef(state);
+  const { outfit } = useLook();
+  const worn = useRef(outfit);
   const ready = useRef(onReady);
   useEffect(() => {
     let gone = false;
     load(host.current!).then((mascot) => {
       if (gone) return mascot.dispose();
       live.current = mascot;
+      mascot.wear(worn.current);
       mascot.set(wanted.current);
       ready.current?.(true);
     }, () => ready.current?.(false));
@@ -33,15 +37,32 @@ function useMascot(load: Load, state: MascotState, onReady?: (shown: boolean) =>
   }, [load]);
   useEffect(() => {
     wanted.current = isLoop(state) ? state : 'idle';
+    // After a one-off it rests, instead of going back to the thinking or speaking before it.
+    if (!isLoop(state)) live.current?.set('idle');
     live.current?.set(state);
     if (!live.current) wanted.current = state;
   }, [state]);
+  useEffect(() => {
+    worn.current = outfit;
+    live.current?.wear(outfit);
+  }, [outfit]);
+  // The mouth follows the voice, without drawing the page again.
+  useEffect(() => {
+    if (!mouth) return;
+    let frame = 0;
+    const look = () => {
+      live.current?.setMouth(mouth.current);
+      frame = requestAnimationFrame(look);
+    };
+    look();
+    return () => cancelAnimationFrame(frame);
+  }, [mouth]);
   useEffect(() => onReact((once) => { if (live.current) live.current.set(once); else wanted.current = once; }), []);
   return host;
 }
 
 // Read once: a new chat soon replaces the address.
-const forced = (typeof location === 'undefined' ? 'auto' : /[?&]mascot=(3d|image)\b/.exec(location.search)?.[1] ?? 'auto') as 'auto' | '3d' | 'image';
+export const forced = (typeof location === 'undefined' ? 'auto' : /[?&]mascot=(3d|image)\b/.exec(location.search)?.[1] ?? 'auto') as 'auto' | '3d' | 'image';
 const stage = (pedestal: boolean): Load => async (host) =>
   (await import('@whsto/mascot')).createMascot(host, { assets: asset('/mascot'), pedestal, follow: true, mode: forced, light: document.documentElement.dataset.theme === 'light' });
 const plain = stage(false);
@@ -49,11 +70,13 @@ const raised = stage(true);
 const small: Load = async (host) => new (await import('@whsto/mascot/pictures')).Pictures(host, { assets: asset('/mascot'), mini: true });
 
 /** The character in 3D, or as animated pictures on devices that cannot carry it. Decorative: the text beside it says the same. */
-export function MascotStage(props: { state: MascotState; className: string; pedestal?: boolean }) {
+interface StageProps { state: MascotState; className: string; pedestal?: boolean; mouth?: RefObject<number | null> }
+export function MascotStage(props: StageProps) {
   return usePreferences().mascot ? <Stage {...props} /> : null;
 }
-function Stage({ state, className, pedestal = false }: { state: MascotState; className: string; pedestal?: boolean }) {
-  return <div ref={useMascot(pedestal ? raised : plain, state)} className={`mascot ${className}`} data-state={state} aria-hidden="true" />;
+/** The same, for a page about the character, where it is shown even if it is hidden elsewhere. */
+export function Stage({ state, className, pedestal = false, mouth }: StageProps) {
+  return <div ref={useMascot(pedestal ? raised : plain, state, undefined, mouth)} className={`mascot ${className}`} data-state={state} aria-hidden="true" />;
 }
 function Mini({ state }: { state: MascotState }) {
   return <div ref={useMascot(small, state)} className="mascot" data-state={state} aria-hidden="true" />;
@@ -108,6 +131,7 @@ const CARDS: { href: string; label: MessageKey; icon: LucideIcon }[] = [
   { href: '/search', label: 'nav.search', icon: Globe },
   { href: '/tasks', label: 'nav.tasks', icon: ListTodo },
   { href: '/reminders', label: 'nav.reminders', icon: AlarmClock },
+  { href: '/character', label: 'nav.character', icon: Shirt },
 ];
 const PLACE = 'whsto.mascot.place';
 /** Side of the screen, height from 0 (top) to 1 (bottom), and whether it is a small button. */
@@ -124,7 +148,7 @@ function readPlace(): Place {
 /** Follows the user between pages. The chat and voice pages have their own, and administration needs its room. */
 export function Assistant({ path }: { path: string }) {
   const { mascot } = usePreferences();
-  return mascot && !['/chat', '/voice', '/admin'].includes(path) ? <Floating /> : null;
+  return mascot && !['/chat', '/voice', '/admin', '/character'].includes(path) ? <Floating /> : null;
 }
 
 const HEAD = 64;

@@ -1,5 +1,6 @@
 import type { PRIORITIES, RECURRENCES, TASK_STATUSES, ActionType, LOCALES } from './schemas.ts';
 import type { Role } from './admin.ts';
+import type { CharacterSettings } from './character.ts';
 
 export type Locale = (typeof LOCALES)[number];
 export type Priority = (typeof PRIORITIES)[number];
@@ -39,6 +40,7 @@ export interface Profile {
   timezone: string;
   memory_enabled: boolean;
   notifications_enabled: boolean;
+  character: CharacterSettings;
   role: Role;
 }
 export interface Session {

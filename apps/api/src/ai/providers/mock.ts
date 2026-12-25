@@ -27,6 +27,11 @@ export function createMock(): ProviderAdapter {
         yield { type: 'text', text: JSON.stringify({ headline: 'Simulated headline', captions: ['First simulated line', 'Second simulated line'], call: 'Simulated call' }) };
         return;
       }
+      if (request.jsonSchema && 'lines' in (request.jsonSchema.properties as object)) {
+        // One line that breaks the rules, to show that it is dropped.
+        yield { type: 'text', text: JSON.stringify({ lines: [{ who: 'whsto', text: 'Simulated hello', act: 'greet' }, { who: 'luna', text: 'Simulated answer', act: null }, { who: 'stranger', text: 'Not in the family', act: 'fly' }, { who: 'zizo', text: 'Simulated joke', act: 'laugh' }] }) };
+        return;
+      }
       if (request.jsonSchema) {
         yield { type: 'text', text: JSON.stringify({ items: [{ kind: 'task', title: 'Simulated task', notes: '', when: null, priority: 'medium' }] }) };
         return;

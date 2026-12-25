@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { MODES } from './admin.ts';
+import { characterSchema, FAMILY_IDS } from './character.ts';
+import { REACTION_IDS, type ReactionId } from './reactions.ts';
 
 const isTimezone = (tz: string) => {
   try {
@@ -27,6 +29,7 @@ export const profileUpdateSchema = z.strictObject({
   timezone: timezoneSchema,
   memory_enabled: z.boolean(),
   notifications_enabled: z.boolean(),
+  character: characterSchema,
 }).partial();
 
 export const taskCreateSchema = z.strictObject({
@@ -141,7 +144,12 @@ export const studioRequestSchema = z.strictObject({
 });
 
 export const searchRequestSchema = z.strictObject({ query: z.string().trim().min(2).max(400), locale: localeSchema });
-export const speakRequestSchema = z.strictObject({ text: z.string().trim().min(1).max(4000) });
+export const speakRequestSchema = z.strictObject({
+  text: z.string().trim().min(1).max(4000),
+  /** Someone of the character's family, and the feeling to say it with. */
+  who: z.enum(FAMILY_IDS).default('whsto'),
+  mood: z.enum(REACTION_IDS as [ReactionId, ...ReactionId[]]).nullable().default(null),
+});
 export const pushTokenSchema = z.strictObject({
   token: z.string().regex(/^Expo(nent)?PushToken\[[\w-]+\]$/),
   platform: z.enum(['ios', 'android']),

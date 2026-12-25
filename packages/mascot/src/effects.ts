@@ -1,7 +1,8 @@
 import {
-  AdditiveBlending, CanvasTexture, Color, DoubleSide, ExtrudeGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  AdditiveBlending, CanvasTexture, Color, DoubleSide, ExtrudeGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   NormalBlending, PlaneGeometry, Quaternion, Shape, SphereGeometry, SRGBColorSpace, Vector3, Euler, type BufferGeometry, type Material, type Object3D,
 } from 'three';
+import { Props } from './props.ts';
 import type { Act, Burst, Tears } from './states.ts';
 
 /** Where a particle is at `t`, from 0 (born) to 1 (gone). Scale 0 hides it. */
@@ -14,6 +15,8 @@ interface Kind {
   shape: () => BufferGeometry;
   material: () => Material;
   move: (i: number, t: number, clock: number) => Spot;
+  /** Moves with the head instead of staying where the character stands. */
+  head?: boolean;
 }
 
 // Spread evenly without Math.random, so films and tests always look the same.
@@ -43,7 +46,7 @@ function star(points = 5, inner = .24) {
   s.closePath();
   return extrude(s, .1);
 }
-function flower() {
+export function flower() {
   const s = new Shape();
   for (let i = 0; i <= 60; i++) {
     const a = i / 60 * Math.PI * 2;
@@ -68,6 +71,20 @@ function cross() {
   s.closePath();
   return extrude(s, .1);
 }
+/** A pebble with corners. */
+export const pebble = () => { const g = new IcosahedronGeometry(.5, 1); const p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) { const k = 1 + .16 * Math.sin(p.getX(i) * 9 + p.getY(i) * 7) * Math.cos(p.getZ(i) * 8); p.setXYZ(i, p.getX(i) * k * 1.1, p.getY(i) * k * .85, p.getZ(i) * k); } g.computeVertexNormals(); return g; };
+const ghost: Draw = (c) => {
+  c.fillStyle = '#fff';
+  c.beginPath();
+  c.arc(64, 54, 42, Math.PI, 0);
+  c.lineTo(106, 116);
+  for (let i = 0; i < 4; i++) c.quadraticCurveTo(106 - i * 21 - 5, i % 2 ? 122 : 92, 106 - (i + 1) * 21, i % 2 ? 116 : 108);
+  c.closePath();
+  c.fill();
+  c.fillStyle = '#2a1560';
+  for (const x of [48, 80]) { c.beginPath(); c.ellipse(x, 54, 7, 11, 0, 0, Math.PI * 2); c.fill(); }
+  c.beginPath(); c.ellipse(64, 80, 9, 12, 0, 0, Math.PI * 2); c.fill();
+};
 const card = () => new PlaneGeometry(1, 1);
 
 type Draw = (c: CanvasRenderingContext2D) => void;
@@ -194,6 +211,44 @@ const KINDS: Record<Burst, Kind> = {
   dots: { count: 3, life: 2.2, colors: ['#ffffff'], shape: () => new SphereGeometry(.5, 14, 10), material: solid, move: (i, t) => ({ x: 1.2 + i * .3, y: 3.95 + Math.sin(t * 9 - i) * .05, z: .5, size: Math.max(0, Math.min(1, (t - i * .13) / .08)) * Math.min(1, (1 - t) / .12) * .17 }) },
   claps: { count: 14, life: .55, colors: ['#ffd24a', '#ffffff', '#c79bff'], shape: card, material: drawn(glint, true), move: (i, t) => { const a = i * 2.39996; return { x: Math.cos(a) * (.4 + t * .95), y: 1.95 + Math.sin(a) * (.3 + t * .85), z: 1.5, size: pop(t, .1, .7) * .36, rz: a }; } },
   crosses: { count: 6, life: 1.2, colors: ['#ff4b5c'], shape: cross, material: solid, move: (i, t) => { const p = rise(i, t, 1.45, .06); return { ...p, y: 2 + spread(i, 2) * 1.6 + t * .6, size: p.size * .3, rz: Math.PI / 4 + Math.sin(t * 9) * .16 }; } },
+  // Leaves the hand at 1.15 s, bounces twice and rolls out.
+  rock: { count: 1, life: 3, colors: ['#8d8799'], shape: pebble, material: solid, move: (_, __, clock) => {
+    const t = (clock - 1.15) / .75;
+    if (t < 0 || clock > 2.9) return { x: 0, y: 0, z: 0, size: 0 };
+    const after = Math.max(0, clock - 1.9);
+    const y = t < 1 ? 2.5 + 1.2 * t - 3.45 * t * t : .25 + Math.abs(Math.sin(after * 8)) * .4 * Math.max(0, 1 - after * 1.6);
+    return { x: -.55 + Math.min(t, 1) * 2.1 + after * .35, y, z: 1.7, size: .5 * Math.min(1, (2.9 - clock) / .25), rx: clock * 7, rz: -clock * 9 };
+  } },
+  bubbles: { count: 20, life: 2, colors: ['#7fe3ff', '#ff9de2', '#c9a7ff', '#a8ffd9'], shape: () => new SphereGeometry(.5, 18, 14), material: () => new MeshStandardMaterial({ color: '#fff', roughness: .05, metalness: .1, transparent: true, opacity: .72 }), move: (i, __, clock) => {
+    // Four for each of the five shots.
+    const age = clock - .72 - Math.floor(i / 4) * .4;
+    const t = age / 1.15;
+    if (t < 0 || t > 1) return { x: 0, y: 0, z: 0, size: 0 };
+    const far = 1 - (1 - t) ** 2;
+    return { x: -.2 + (spread(i, 1) - .5) * 4.1 * far, y: 2.1 + (spread(i, 2) - .25) * 2.3 * far + Math.sin(t * 9 + i) * .05, z: 1.75 + far * .7, size: (.16 + spread(i, 3) * .3) * Math.min(1, t / .15) * (t > .9 ? 1 + (t - .9) * 6 : 1) * (t > .96 ? 0 : 1) };
+  } },
+  dust: { count: 10, life: .7, colors: ['#e9e4f5', '#cfc6e6'], shape: () => new SphereGeometry(.5, 10, 8), material: solid, move: (i, t, clock) => {
+    // The thrown rock lands far from the feet; stamping raises it around them.
+    const side = i % 2 ? 1 : -1;
+    return clock < .2 ? { x: 0, y: 0, z: 0, size: 0 } : { x: side * (.55 + t * .8), y: .1 + t * .3, z: .3 + spread(i) * .6, size: pop(t, .15, .7) * (.12 + t * .16) };
+  } },
+  surprise: { count: 34, life: 3.4, colors: BRAND, shape: () => star(4, .18), material: solid, move: (i, __, clock) => {
+    const t = (clock - 1.5 - spread(i) * .15) / 1.6;
+    if (t < 0 || t > 1) return { x: 0, y: 0, z: 0, size: 0 };
+    const a = i * 2.39996;
+    return { x: Math.cos(a) * t * (1 + spread(i, 1) * 1.1), y: 1.9 + (3.2 + spread(i, 2) * 1.4) * t - 4.2 * t * t, z: 1.4 + Math.sin(a) * t * .7, size: pop(t, .1, .4) * (.15 + spread(i, 3) * .16), rz: t * 6 + i, ry: t * 5 };
+  } },
+  ghosts: { count: 5, life: 1.6, colors: ['#ffffff'], shape: card, material: drawn(ghost), move: (i, t, clock) => {
+    if (clock < 1.2) return { x: 0, y: 0, z: 0, size: 0 };
+    const p = rise(i, t, 1.45, .2);
+    return { ...p, z: .4, size: p.size * (.45 + spread(i) * .2), rz: Math.sin(clock * 5 + i) * .2 };
+  } },
+  dizzy: { count: 5, life: 2.4, head: true, colors: ['#ffd24a', '#ffc044', '#fff0b0'], shape: () => star(), material: solid, move: (i, t, clock) => {
+    if (clock < 1 || clock > 2.75) return { x: 0, y: 0, z: 0, size: 0 };
+    const a = clock * 4 + i * Math.PI * 2 / 5;
+    return { x: Math.cos(a) * 1.15, y: 4.15 + Math.sin(a) * .35, z: .5 + Math.sin(a) * .5, size: .3 * Math.min(1, (clock - 1) / .2) * Math.min(1, (2.75 - clock) / .2), rz: t * 5 };
+  } },
+  aura: { count: 16, life: 3, colors: ['#b9a4ff', '#8fc4ff', '#a8ffd9'], shape: card, material: drawn(glow, true), move: (i, t) => { const a = i * 2.39996 + t * 1.6; return { x: Math.cos(a) * (1.35 + spread(i) * .4), y: .5 + spread(i, 1) * 2.2 + t * 1.3, z: Math.sin(a) * 1.2, size: pop(t, .3, .4) * (.22 + spread(i, 2) * .18) }; } },
 };
 
 const EYES = [new Vector3(.405, 2.93, .98), new Vector3(-.405, 2.93, .98)];
@@ -254,6 +309,7 @@ export class Effects {
   private air = new Group();
   /** Moves with the head. */
   private onHead = new Group();
+  private props: Props;
   private swarms = new Map<string, Swarm>();
   private eyes = new Map<string, Group>();
   private active: Swarm[] = [];
@@ -266,6 +322,7 @@ export class Effects {
     root.updateMatrixWorld(true);
     // Built in the rest pose, so places on the head can be given in the model's own coordinates.
     head?.attach(this.onHead);
+    this.props = new Props(root);
   }
 
   play(act: Act | null) {
@@ -274,9 +331,10 @@ export class Effects {
     this.left = act?.seconds ?? 0;
     this.clock = 0;
     for (const eyes of this.eyes.values()) eyes.visible = false;
+    this.props.show(act?.prop ?? null, act?.seconds ?? 0);
     this.shownEyes = act?.eyes ? this.eyePair(act.eyes) : null;
     if (!act) return;
-    for (const kind of act.bursts) this.active.push(this.swarm(kind, this.air, () => new Swarm(KINDS[kind], KINDS[kind].shape(), KINDS[kind].material(), KINDS[kind].colors)));
+    for (const kind of act.bursts) this.active.push(this.swarm(kind, KINDS[kind].head ? this.onHead : this.air, () => new Swarm(KINDS[kind], KINDS[kind].shape(), KINDS[kind].material(), KINDS[kind].colors)));
     if (act.tears) {
       const tears = TEARS[act.tears];
       this.active.push(this.swarm(act.tears, this.onHead, () => new Swarm(tears, new SphereGeometry(.5, 10, 8).scale(1, 1.3, 1), new MeshStandardMaterial({ color: '#fff', roughness: .08, emissive: '#2f8dff', emissiveIntensity: .45 }), ['#5ab4ff', '#8fd0ff'])));
@@ -296,6 +354,7 @@ export class Effects {
     let pair = this.eyes.get(kind);
     if (!pair) {
       pair = new Group();
+      pair.name = 'eyes';
       const shape = kind === 'hearts' ? heart() : star(5, .27);
       const material = new MeshStandardMaterial(kind === 'hearts' ? { color: '#f5123c', roughness: .3, emissive: '#ff0030', emissiveIntensity: .12 } : { color: '#ffc22e', roughness: .25, emissive: '#ff9d00', emissiveIntensity: .45 });
       for (const at of EYES) {
@@ -314,6 +373,7 @@ export class Effects {
   update(dt: number) {
     this.clock += dt;
     this.left -= dt;
+    this.props.update(dt);
     for (const swarm of this.active) swarm.update(dt, this.left);
     if (this.shownEyes) {
       const size = Math.min(1, this.clock / .25) * Math.min(1, Math.max(0, this.left / .3)) * (.44 + Math.max(0, Math.sin(this.clock * 12)) * .07);
@@ -325,5 +385,6 @@ export class Effects {
   dispose() {
     for (const swarm of this.swarms.values()) swarm.dispose();
     this.air.removeFromParent();
+    this.props.dispose();
   }
 }

@@ -3,8 +3,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { AnimationClip, Group, InstancedMesh, Matrix4, Object3D, Quaternion, QuaternionKeyframeTrack } from 'three';
+import { FAMILY_IDS, OUTFIT_IDS } from '@whsto/core/character';
 import { REACTION_IDS } from '@whsto/core/reactions';
 import { Character } from '../src/character.ts';
+import { filmOf, spotOf } from '../src/family-spots.ts';
 import { freeTop } from '../src/place.ts';
 import { ACTS, afterAnswer, isLoop, loopFor, LOOPS, ONCE, SECONDS } from '../src/states.ts';
 
@@ -28,6 +30,25 @@ test('the model has a clip for every state, a skeleton and the face shapes', () 
 });
 test('every state has an animated and a still picture', () => {
   for (const state of [...LOOPS, ...ONCE, ...REACTION_IDS]) for (const end of ['', '-still']) assert.ok(existsSync(path.join(assets, `${state}${end}.webp`)), state + end);
+});
+test('everyone has a picture for every state in every outfit, and all of them are listed for the phone', () => {
+  const list = readFileSync(path.join(import.meta.dirname, '../../../apps/mobile/src/components/mascot-films.ts'), 'utf8');
+  for (const who of FAMILY_IDS) for (const outfit of OUTFIT_IDS) for (const state of [...LOOPS, ...ONCE, ...REACTION_IDS]) {
+    const film = filmOf(who, state, outfit);
+    for (const end of ['', '-still']) assert.ok(existsSync(path.join(assets, `${film}${end}.webp`)), film + end);
+    assert.ok(list.includes(`'${film}':`) || state === 'walk' || state === 'sleep', `${film} is not listed for the phone`);
+  }
+  for (const outfit of OUTFIT_IDS) for (const state of ['idle', 'wave', 'think', 'speak', 'thumbsUp', 'sad', 'walk', 'sleep'] as const) {
+    const film = filmOf('whsto', state, outfit, true);
+    assert.ok(existsSync(path.join(assets, `${film}.webp`)) && list.includes(`'${film}':`), film);
+  }
+});
+test('the family stands inside its room, children in front', () => {
+  for (const who of FAMILY_IDS) {
+    const { left, bottom, width, height } = spotOf(who).picture;
+    assert.ok(left + width * .25 > 0 && left + width * .75 < 100 && bottom > -10 && bottom + height * .9 < 100, who);
+  }
+  assert.ok(spotOf('zizo').z > spotOf('luna').z);
 });
 test('what the assistant is doing picks the animation', () => {
   assert.equal(loopFor({}), 'idle');

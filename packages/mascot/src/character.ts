@@ -1,8 +1,9 @@
 import {
-  AnimationMixer, LoopOnce, LoopRepeat, MathUtils, Quaternion, Vector3,
+  AnimationMixer, Color, LoopOnce, LoopRepeat, MathUtils, Quaternion, Vector3,
   type AnimationAction, type AnimationClip, type Mesh, type MeshStandardMaterial, type Object3D,
 } from 'three';
 import { Effects } from './effects.ts';
+import { LOOKS, type Cloth, type Look } from './wardrobe.ts';
 import { ACTS, faceOf, isLoop, isReaction, SECONDS, type FaceShape, type MascotLoop, type MascotOnce, type MascotState } from './states.ts';
 
 const FADE = .32;
@@ -35,23 +36,30 @@ export class Character {
   private since = 0;
   private effects: Effects;
 
-  constructor(root: Object3D, clips: AnimationClip[]) {
+  /** `offset` in seconds keeps several characters from breathing and blinking together. */
+  constructor(root: Object3D, clips: AnimationClip[], offset = 0) {
     this.root = root;
+    this.clock = offset;
+    this.blinkIn += offset;
     this.mixer = new AnimationMixer(root);
     for (const clip of clips) this.actions.set(clip.name, this.mixer.clipAction(clip));
     root.traverse((node) => {
       if (node.name === 'head') this.head = node;
       if (node.name === 'neck') this.neck = node;
+      if (/^((wear|fam)-[a-z]+|crown|shades)$/.test(node.name)) this.parts.push([node.name, node]);
       const mesh = node as Mesh;
       if (!mesh.isMesh) return;
       mesh.frustumCulled = false;
       if (mesh.morphTargetDictionary) this.faces.push(mesh);
       const material = mesh.material as MeshStandardMaterial;
-      if (['glow', 'ice'].includes(material.name)) this.lights.push({ material, base: material.emissiveIntensity });
+      this.dyes.set(material, { color: material.color.clone(), light: material.emissive.clone() });
+      if (['glow', 'ice', 'trim'].includes(material.name)) this.lights.push({ material, base: material.emissiveIntensity });
     });
     this.face = this.faces[0] ?? null;
+    this.wear(LOOKS.classic);
     this.effects = new Effects(root, this.head);
     this.play('idle', 0);
+    this.mixer.update(offset);
   }
   private faces: Mesh[] = [];
 
@@ -84,6 +92,24 @@ export class Character {
     if (this.current && this.current !== next) this.current.crossFadeTo(next, fade, false);
     this.current = next;
   }
+
+  /** Changes the clothes. Only cloth and accessories: the character itself stays as it is. */
+  wear(look: Look) {
+    for (const [name, node] of this.parts) node.visible = name === 'crown' || name === 'shades' ? !look.bare : (look.wear as readonly string[]).includes(name);
+    for (const [material, first] of this.dyes) {
+      const color = look.colors[material.name as Cloth];
+      material.color.copy(first.color);
+      material.emissive.copy(first.light);
+      if (!color) continue;
+      material.color.set(color);
+      if (first.light.getHex()) material.emissive.set(color);
+    }
+    this.root.scale.setScalar(look.size ?? 1);
+    this.head?.scale.setScalar(look.head ?? 1);
+  }
+  /** The materials as they came, and the parts that can be put on or taken off. */
+  private dyes = new Map<MeshStandardMaterial, { color: Color; light: Color }>();
+  private parts: [string, Object3D][] = [];
 
   /** Where to look, from -1 to 1 across and up, as seen by the viewer. */
   lookAt(x: number, y: number) {

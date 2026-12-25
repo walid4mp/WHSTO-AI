@@ -10,7 +10,8 @@ import type {
 import { ApiError } from './api.ts';
 import { MAX_CLIPS, type AudioRequest, type AudioTool, type CharacterMove, type ImageRequest, type ImageStyle, type ImageTool, type Media, type Ratio, type VideoRatio, type VideoRequest, type VideoTool, type Voice } from './media.ts';
 import { uuid } from './format.ts';
-import { reactionIn, reactionInAnswer, type ReactionId } from './reactions.ts';
+import { characterOrder, readCharacter, type CharacterSettings, type FamilyId, type FamilyLine } from './character.ts';
+import { reactionInAnswer, reactionsIn, type ReactionId } from './reactions.ts';
 import type {
   ActionLog, ActionProposal, AppNotification, Attachment, Capabilities, Conversation, Doc, Locale, Memory, Message,
   Page, Profile, Reminder, Session, Source, StreamEvent, Task, Usage, UsageKind,
@@ -237,6 +238,67 @@ export function useUpdateProfile() {
   });
 }
 
+/** The character's clothes, voice and family, and a way to change them. */
+export function useCharacter() {
+  const { data: profile } = useProfile();
+  const update = useUpdateProfile();
+  const settings = readCharacter(update.isPending && update.variables.character ? update.variables.character : profile?.character);
+  return { settings, ready: !!profile, change: (part: Partial<CharacterSettings>, onError?: (e: unknown) => void) => update.mutate({ character: { ...settings, ...part } }, { onError }) };
+}
+const useFamilyTalk = () => useSend((api, body: { topic: string; children: number; locale: Locale }) => api.post<{ lines: FamilyLine[] }>('/v1/character/family-talk', body), ['usage']);
+
+const pause = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) => {
+  const timer = setTimeout(resolve, ms);
+  signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+});
+interface Speaker { speak: (text: string, manner: { who: FamilyId; mood: ReactionId | null }) => Promise<void>; stop: () => void }
+interface Room { speaking: (who: FamilyId | null) => void; set: (who: FamilyId, state: ReactionId) => void }
+/** A conversation of the family: asks for it, then plays it line by line with a voice for each. The same on the web and the phone. */
+export function useFamilyConversation({ speaker, room, onError }: { speaker: Speaker; room: () => Room | null; onError: (e: unknown) => void }) {
+  const talk = useFamilyTalk();
+  const [lines, setLines] = useState<FamilyLine[]>([]);
+  const [at, setAt] = useState<number | null>(null);
+  const playing = useRef<AbortController | null>(null);
+  useEffect(() => () => playing.current?.abort(), []);
+
+  const stop = () => {
+    playing.current?.abort();
+    speaker.stop();
+  };
+  const play = async (all = lines) => {
+    stop();
+    const mine = playing.current = new AbortController();
+    let aloud = true;
+    for (const [i, line] of all.entries()) {
+      if (mine.signal.aborted) break;
+      setAt(i);
+      room()?.speaking(line.who);
+      if (line.act) room()?.set(line.who, line.act);
+      // Long enough to read, even without a voice.
+      const read = pause(1200 + line.text.length * 45, mine.signal);
+      if (aloud) {
+        try {
+          await speaker.speak(line.text, { who: line.who, mood: line.act });
+        } catch (e) {
+          // No voice left for today: the words are still there.
+          aloud = false;
+          if (!mine.signal.aborted) onError(e);
+        }
+      }
+      await read;
+      await pause(300, mine.signal);
+    }
+    if (playing.current !== mine) return;
+    setAt(null);
+    room()?.speaking(null);
+  };
+  const ask = (body: { topic: string; children: number; locale: Locale }) => {
+    stop();
+    talk.mutate(body, { onSuccess: ({ lines: all }) => { setLines(all); void play(all); }, onError });
+  };
+  return { lines, at, ask, play: () => void play(), stop, busy: talk.isPending };
+}
+
 /** A file to upload: a File on web; on React Native, a description whose bytes are read when it is sent. */
 export type Upload = Blob | { name: string; type: string; bytes: () => Promise<Uint8Array> };
 export function uploadForm(file: Upload, name?: string): FormData {
@@ -299,7 +361,7 @@ export function useChat(options: {
   timezone: string;
   onCreated?: (id: string) => void;
   /** The character should act this out: the person sent it, or the answer did. */
-  onReaction?: (id: ReactionId) => void;
+  onReaction?: (...ids: ReactionId[]) => void;
 }) {
   const { conversationId, locale, timezone } = options;
   const api = useApi();
@@ -435,8 +497,8 @@ export function useChat(options: {
   const send = useCallback((input: SendInput) => {
     const id = uuid();
     const assistant = blank('assistant', uuid());
-    const reaction = reactionIn(input.content);
-    if (reaction) onReaction.current?.(reaction);
+    const reactions = reactionsIn(input.content);
+    if (reactions.length) onReaction.current?.(...reactions);
     setMessages((list) => [...list, { ...blank('user', id), content: input.content, attachments: input.attachments ?? [] }, assistant]);
     return request({
       request_id: id,
@@ -446,8 +508,11 @@ export function useChat(options: {
       search: input.search ?? false,
       voice: input.voice ?? false,
       ...withMode(mode.current = input.mode ?? 'balanced'),
-    }, assistant, reaction);
-  }, [request]);
+    }, assistant, reactions[0]).finally(() => {
+      // The server changed its clothes.
+      if (characterOrder(input.content, 'classic')) void client.invalidateQueries({ queryKey: ['profile'] });
+    });
+  }, [request, client]);
 
   const regenerate = useCallback(() => {
     if (!activeId.current) return Promise.resolve(null);

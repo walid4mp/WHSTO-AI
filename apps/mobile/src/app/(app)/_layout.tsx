@@ -7,6 +7,7 @@ import { ApiError } from '@whsto/core';
 import { useCapabilities, useNotifications, useProfile, useUpdateProfile } from '@whsto/core/react';
 import { Assistant } from '@/components/mascot';
 import { Btn, Txt } from '@/components/ui';
+import { CharacterProvider } from '@/lib/character';
 import { useNotificationPermission, useReminderDelivery } from '@/lib/notifications';
 import { timezone, useUi } from '@/lib/preferences';
 
@@ -56,9 +57,9 @@ export default function AppLayout() {
   }, [profile, setLocale, setTheme, updateProfile]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: p.bg }}>
+    <CharacterProvider><View style={{ flex: 1, backgroundColor: p.bg }}>
       <View style={{ flex: 1 }}><Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: p.bg } }} /><Assistant /></View>
       <Notice />
-    </View>
+    </View></CharacterProvider>
   );
 }

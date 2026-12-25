@@ -1,12 +1,17 @@
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Character } from './character.ts';
 import { Orbit } from './orbit.ts';
+import { openHome, type Family, type FamilyOptions } from './family.ts';
 import { Stage, type View } from './stage.ts';
+import { Ticker } from './ticker.ts';
+import { lookOf } from './wardrobe.ts';
+import type { OutfitId } from '@whsto/core/character';
 import { Pictures, reducedMotion, type Mascot, type MascotOptions } from './pictures.ts';
 import type { MascotState } from './states.ts';
 
 export * from './states.ts';
 export * from './pictures.ts';
+export * from './wardrobe.ts';
 export type { View } from './stage.ts';
 
 /** Weak devices and people saving data get the pictures. */
@@ -22,28 +27,18 @@ const pointer = (host: HTMLElement, e: PointerEvent) => {
 
 class Live implements Mascot {
   readonly mode = '3d' as const;
-  private frame = 0;
-  private last = 0;
-  private shown = true;
-  private size = { w: 0, h: 0 };
-  private ratio = Math.min(devicePixelRatio || 1, innerWidth < 700 ? 1.6 : 2);
-  private slow = 0;
-  private seen: IntersectionObserver;
-  private sized: ResizeObserver;
   private off = new AbortController();
   private orbit: Orbit | null = null;
   private walk = { from: 0, to: 0, t: 1 };
-  private host: HTMLElement;
+  private ticker: Ticker;
   private stage: Stage;
   private character: Character;
 
   constructor(host: HTMLElement, stage: Stage, character: Character, options: MascotOptions) {
-    this.host = host;
     this.stage = stage;
     this.character = character;
+    character.wear(lookOf('whsto', options.outfit));
     stage.actor.add(character.root);
-    this.seen = new IntersectionObserver(([e]) => { this.shown = e!.isIntersecting; this.wake(); }, { rootMargin: '60px' });
-    this.sized = new ResizeObserver(() => { this.measure(); if (!this.frame) this.draw(0); });
     if (options.cards?.length) {
       this.orbit = new Orbit(host, options.cards, stage);
       this.orbit.onSelect = (i) => {
@@ -51,70 +46,34 @@ class Live implements Mascot {
         options.onCard?.(i);
       };
     }
-    this.place(host);
-    const signal = this.off.signal;
-    document.addEventListener('visibilitychange', () => this.wake(), { signal });
-    if (options.follow) window.addEventListener('pointermove', (e) => this.lookAt(...pointer(this.host, e)), { signal, passive: true });
-    stage.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.stop(); }, { signal });
-    stage.renderer.domElement.addEventListener('webglcontextrestored', () => this.wake(), { signal });
-    this.wake();
+    this.ticker = new Ticker(host, stage, (dt) => this.draw(dt));
+    if (options.follow) window.addEventListener('pointermove', (e) => this.lookAt(...pointer(this.ticker.host, e)), { signal: this.off.signal, passive: true });
+    this.ticker.wake();
   }
   get state() { return this.character.state; }
 
-  private place(host: HTMLElement) {
-    this.seen.disconnect();
-    this.sized.disconnect();
-    delete this.host.dataset.mascotMode;
-    this.host = host;
-    host.append(this.stage.renderer.domElement);
-    host.dataset.mascotMode = '3d';
-    this.measure();
-    this.seen.observe(host);
-    this.sized.observe(host);
-  }
-  private measure() {
-    this.size = { w: this.host.clientWidth, h: this.host.clientHeight };
-    if (this.size.w && this.size.h) this.stage.resize(this.size.w, this.size.h, this.ratio);
-  }
-
-  set(state: MascotState) { this.character.set(state); this.stage.setThinking(state === 'think'); this.wake(); }
+  set(state: MascotState) { this.character.set(state); this.stage.setThinking(state === 'think'); this.ticker.wake(); }
+  wear(outfit: OutfitId) { this.character.wear(lookOf('whsto', outfit)); this.ticker.wake(); }
   lookAt(x: number, y: number) { this.character.lookAt(x, y); }
   dolly(amount: number) { this.stage.dolly(amount); }
   setMouth(level: number | null) { this.character.setMouth(level); }
 
   moveTo(host: HTMLElement, view?: View) {
     if (view) this.stage.setView(view);
-    if (host === this.host) return;
+    if (host === this.ticker.host) return;
     this.stage.connect(null);
-    const before = this.host.getBoundingClientRect();
+    const before = this.ticker.host.getBoundingClientRect();
     const after = host.getBoundingClientRect();
-    this.place(host);
+    this.ticker.place(host);
     // Come in from the side it was on.
     const from = before.left + before.width / 2 < after.left + after.width / 2 ? -1 : 1;
     this.walk = { from: from * 3.4, to: 0, t: 0 };
     this.character.set('walk');
     this.stage.update(0, true);
-    this.wake();
+    this.ticker.wake();
   }
 
-  private wake() {
-    if (this.shown && !document.hidden) {
-      if (!this.frame) { this.last = performance.now(); this.frame = requestAnimationFrame(this.tick); }
-    } else this.stop();
-  }
-  private stop() { cancelAnimationFrame(this.frame); this.frame = 0; }
-
-  private tick = (now: number) => {
-    this.frame = requestAnimationFrame(this.tick);
-    const gap = (now - this.last) / 1000;
-    this.last = now;
-    this.draw(Math.min(gap, .1));
-    // Sharpness gives way before smoothness does.
-    this.slow = gap > .028 ? this.slow + 1 : Math.max(0, this.slow - 2);
-    if (this.slow > 45 && this.ratio > .8) { this.ratio = Math.max(.8, this.ratio * .75); this.slow = 0; this.measure(); }
-  };
   private draw(dt: number) {
-    if (!this.size.w || !this.size.h) return;
     if (this.walk.t < 1) {
       this.walk.t = Math.min(1, this.walk.t + dt / 1.7);
       const { from, t } = this.walk;
@@ -126,19 +85,16 @@ class Live implements Mascot {
     this.character.update(dt);
     this.stage.update(dt);
     this.stage.camera.updateMatrixWorld();
-    this.orbit?.update(dt, this.size.w, this.size.h);
+    this.orbit?.update(dt, this.ticker.size.w, this.ticker.size.h);
     this.stage.render();
   }
 
   dispose() {
-    this.stop();
+    this.ticker.dispose();
     this.off.abort();
-    this.seen.disconnect();
-    this.sized.disconnect();
     this.orbit?.dispose();
     this.character.dispose();
     this.stage.dispose();
-    delete this.host.dataset.mascotMode;
   }
 }
 
@@ -147,6 +103,10 @@ export async function loadCharacter(assets: string) {
   return new Character(gltf.scene, gltf.animations);
 }
 export { Stage };
+export { homeStage, loadCast, type Family } from './family.ts';
+export { buildHome } from './home.ts';
+/** The family at home, in 3D or as films. */
+export const createFamily = (host: HTMLElement, options: FamilyOptions): Promise<Family> => openHome(host, options, !reducedMotion() && canRun3d());
 
 /** Puts the mascot into `host`, which needs a size of its own. Never throws: without 3D it shows pictures. */
 export async function createMascot(host: HTMLElement, options: MascotOptions): Promise<Mascot> {

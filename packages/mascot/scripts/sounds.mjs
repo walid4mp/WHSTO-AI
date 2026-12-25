@@ -112,6 +112,21 @@ const SOUNDS = {
     [12, null, 15, 12, null, 19, 17, null, 12, 15, null, 19, 22, 19, 17, 24].forEach((n, i) => n !== null && s.bell(.25 + i * .25, note(n), .2, .45));
     return s;
   },
+  // The stone leaves the hand at 1.15 s and lands at 1.9 s, as in src/effects.ts.
+  throw(s = new Track(2.8)) { return s.voice(.6, .5, 200, { to: 290, vowel: 'm', gain: .4, breath: .7 }).hiss(1.1, .45, { from: 700, to: 2600, gain: .4, attack: .3 }).voice(1.12, .4, 380, { to: 260, vowel: 'a', gain: .5 }).tone(1.9, .28, 210, { to: 420, gain: .5, attack: .02 }).tone(2.25, .18, 260, { to: 460, gain: .25, attack: .02 }); },
+  pew(s = new Track(3)) { many(5, (i) => s.tone(.7 + i * .4, .2, 1500 + i * 60, { to: 260, shape: 'buzz', gain: .28, attack: .01, release: .7 }).tone(.8 + i * .4, .12, 500, { to: 1200, gain: .2 }).tone(1.05 + i * .37, .06, 700 + i * 90, { to: 1700, gain: .2, attack: .1 })); return s; },
+  // Feet land in time with `stomp`, `slip` and `come` in model/clips.py.
+  thump(s = new Track(2.7)) { many(7, (i) => s.thud(.3 + i * .294, .8)); return s.voice(.5, .3, 260, { to: 210, vowel: 'a', gain: .4, breath: .8 }).voice(1.05, .3, 270, { to: 210, vowel: 'a', gain: .4, breath: .8 }).voice(1.6, .55, 290, { to: 190, vowel: 'a', gain: .45, breath: .9 }); },
+  slip(s = new Track(3)) { return s.tone(.45, .55, 480, { to: 1900, gain: .25, attack: .05, release: .3 }).voice(.5, .45, 420, { to: 620, vowel: 'o', gain: .45 }).thud(.95, 1).thud(1.22, .4).tone(.97, .5, 190, { to: 90, shape: 'buzz', gain: .22, vibrato: .15 }).bell(1.4, note(24), .14).bell(1.6, note(28), .14).bell(1.8, note(24), .14).voice(2.1, .15, 400, { to: 330, vowel: 'e', gain: .35, breath: .8 }).voice(2.3, .2, 380, { to: 300, vowel: 'e', gain: .35, breath: .8 }); },
+  steps(s = new Track(4)) { [.31, .62, .94, 1.25, 3.3, 3.6, 3.9].forEach((at, i) => s.thud(at, .5).tone(at, .05, i % 2 ? 700 : 560, { to: 900, gain: .15, attack: .05 })); return s.voice(1.65, .25, 330, { to: 420, vowel: 'e', gain: .4 }).voice(1.95, .45, 420, { to: 320, vowel: 'o', gain: .4 }); },
+  hmph(s = new Track(2.6)) { return s.hiss(.35, .22, { from: 1600, to: 800, gain: .4, attack: .15 }).voice(.4, .38, 330, { to: 200, vowel: 'm', gain: .6, breath: 1 }).voice(1.55, .55, 270, { to: 235, vowel: 'm', gain: .4, vibrato: .05 }); },
+  boo(s = new Track(2.4)) { return s.tone(.1, .7, 220, { to: 260, gain: .1, vibrato: .05, attack: .4 }).voice(.8, .85, 300, { to: 210, vowel: 'u', gain: .65, vibrato: .06, breath: .5, attack: .06 }).tone(.8, .3, 160, { to: 80, gain: .3 }).voice(1.8, .15, 400, { to: 330, vowel: 'i', gain: .4, breath: .8 }).voice(1.98, .15, 380, { to: 310, vowel: 'i', gain: .35, breath: .8 }); },
+  calm(s = new Track(5)) { [0, 7, 12, 16].forEach((n, i) => s.tone(.1 + i * .3, 4.4 - i * .3, note(n - 12), { gain: .1, attack: .35, release: .5, vibrato: .002 })); [12, 19, 16, 24].forEach((n, i) => s.bell(.6 + i * 1, note(n), .16, 1.8)); return s.hiss(.3, 1.9, { from: 500, to: 1100, gain: .08, attack: .5 }).hiss(2.6, 2.1, { from: 1100, to: 450, gain: .08, attack: .4 }); },
+  sing(s = new Track(5)) {
+    [[0, 4], [.45, 7], [.9, 9], [1.35, 7], [2, 5], [2.45, 9], [2.9, 7], [3.35, 12]].forEach(([at, n], i) => s.voice(.3 + at, i === 3 ? .6 : i === 7 ? 1.2 : .42, note(n), { vowel: 'aeiaoaea'[i], gain: .5, vibrato: .02, breath: .12, attack: .1, release: .35 }));
+    [0, 5, 7, 0].forEach((n, i) => [0, 4, 7].forEach((k, j) => s.bell(.3 + i * 1.02 + j * .22, note(n + k - 12), .1, .8)));
+    return s;
+  },
 };
 const only = process.argv[2];
 for (const [name, make] of Object.entries(SOUNDS)) if (!only || name === only) make().save(name);

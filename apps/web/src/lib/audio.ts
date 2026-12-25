@@ -1,7 +1,8 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { speakable, type Api, type Locale } from '@whsto/core';
+import { RELATIVES, speakable, voiceFor, type Api, type FamilyId, type Locale, type ReactionId } from '@whsto/core';
 import { uploadForm } from '@whsto/core/react';
+import { useLook } from './character';
 
 const SPEECH_LEVEL = 0.045;
 const SILENCE_MS = 1500;
@@ -77,19 +78,52 @@ const scriptLocale = (text: string, fallback: Locale): Locale =>
   /[\u0600-\u06FF]/.test(text) ? 'ar' : fallback === 'ar' ? 'en' : fallback;
 
 /** Text for the device's own voice. */
-export function speechFor(text: string, locale: Locale): SpeechSynthesisUtterance {
+export function speechFor(text: string, locale: Locale, { pitch, speed }: { pitch: number; speed: number }): SpeechSynthesisUtterance {
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = SPEECH_LANG[scriptLocale(text, locale)];
+  utterance.pitch = pitch;
+  utterance.rate = speed;
   return utterance;
 }
 
+/** Follows how loud a player is, for the character's mouth. The sound goes on without it when the browser says no. */
+async function follow(player: HTMLAudioElement, level: { current: number | null }): Promise<() => void> {
+  const audio = new AudioContext();
+  await audio.resume().catch(() => undefined);
+  if (audio.state !== 'running') {
+    void audio.close();
+    return () => {};
+  }
+  const analyser = audio.createAnalyser();
+  audio.createMediaElementSource(player).connect(analyser).connect(audio.destination);
+  const samples = new Float32Array(analyser.fftSize);
+  let frame = 0;
+  const look = () => {
+    analyser.getFloatTimeDomainData(samples);
+    const now = Math.min(1, Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length) * 5);
+    // Opens faster than it closes.
+    level.current = now > (level.current ?? 0) ? now : (level.current ?? 0) * 0.7 + now * 0.3;
+    frame = requestAnimationFrame(look);
+  };
+  look();
+  return () => {
+    cancelAnimationFrame(frame);
+    level.current = null;
+    void audio.close();
+  };
+}
+
+export interface Manner { who?: FamilyId; mood?: ReactionId | null }
 /** Reads text aloud with the server's voice, or the device's own when none is connected. */
 export function useSpeaker(api: Api, serverVoice: boolean, locale: Locale) {
   const [speaking, setSpeaking] = useState(false);
   const stopCurrent = useRef<(() => void) | null>(null);
+  const look = useLook();
+  /** How open the mouth should be, or null when nothing can be measured. */
+  const mouth = useRef<number | null>(null);
   const stop = useCallback(() => stopCurrent.current?.(), []);
 
-  const speak = useCallback(async (markdown: string): Promise<void> => {
+  const speak = useCallback(async (markdown: string, { who = 'whsto', mood = null }: Manner = {}): Promise<void> => {
     stopCurrent.current?.();
     const text = speakable(markdown);
     if (!text) return;
@@ -103,16 +137,21 @@ export function useSpeaker(api: Api, serverVoice: boolean, locale: Locale) {
     };
     try {
       if (serverVoice) {
-        const response = await api.raw('POST', '/v1/voice/speak', { text }, abort.signal);
+        const response = await api.raw('POST', '/v1/voice/speak', { text, ...(who === 'whsto' ? {} : { who }), ...(mood ? { mood } : {}) }, abort.signal);
         const url = URL.createObjectURL(await response.blob());
         const player = new Audio(url);
         player.onended = player.onerror = () => done();
-        if (!abort.signal.aborted) await player.play();
-        await ended;
-        player.pause();
+        const unfollow = await follow(player, mouth);
+        try {
+          if (!abort.signal.aborted) await player.play();
+          await ended;
+        } finally {
+          player.pause();
+          unfollow();
+        }
         URL.revokeObjectURL(url);
       } else if ('speechSynthesis' in window) {
-        const utterance = speechFor(text, locale);
+        const utterance = speechFor(text, locale, voiceFor(who === 'whsto' ? look : RELATIVES[who], mood));
         utterance.onend = utterance.onerror = () => done();
         speechSynthesis.cancel();
         speechSynthesis.speak(utterance);
@@ -124,7 +163,7 @@ export function useSpeaker(api: Api, serverVoice: boolean, locale: Locale) {
     } finally {
       setSpeaking(false);
     }
-  }, [api, serverVoice, locale]);
+  }, [api, serverVoice, locale, look]);
   useEffect(() => stop, [stop]);
-  return { speak, stop, speaking };
+  return { speak, stop, speaking, mouth };
 }

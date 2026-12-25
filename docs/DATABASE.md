@@ -19,7 +19,7 @@ Postgres on Supabase. Migrations are in `supabase/migrations`; apply them with `
 
 | Table | Purpose | Client access |
 |---|---|---|
-| `profiles` | Name, photo, language, theme, time zone, switches | Read; update chosen columns |
+| `profiles` | Name, photo, language, theme, time zone, switches, and `character` (outfit, voice, family) | Read; update chosen columns |
 | `conversations` | Chat list | Full, own rows |
 | `messages` | Both sides, with status, model and sources | Read |
 | `attachments`, `message_attachments` | Uploaded files and where they are used | Read |

@@ -10,7 +10,7 @@ export async function serve(html) {
   const js = (await build({ entryPoints: [path.join(root, 'src/index.ts')], bundle: true, format: 'esm', write: false })).outputFiles[0].text;
   const server = createServer(async (request, response) => {
     const { pathname } = new URL(request.url, 'http://localhost');
-    const body = pathname === '/' ? html : pathname === '/mascot.js' ? js : pathname.startsWith('/assets/') ? await readFile(path.join(root, 'assets', path.basename(pathname))).catch(() => null) : null;
+    const body = pathname === '/' ? html : pathname === '/mascot.js' ? js : pathname.startsWith('/assets/') ? await readFile(path.join(root, 'assets', path.normalize(pathname).slice(8))).catch(() => null) : null;
     if (body === null) return response.writeHead(404).end();
     response.writeHead(200, { 'content-type': TYPES[pathname === '/' ? 'html' : pathname.split('.').pop()] ?? 'application/octet-stream' }).end(body);
   });

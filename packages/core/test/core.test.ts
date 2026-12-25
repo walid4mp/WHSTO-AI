@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   arcPoint, chatRequestSchema, createApi, createTranslator, dictionaries, errorKey, formatBytes, formatMoment, groupTasks, isRtl, matchLocale,
-  palettes, parseEventStream, reactionEmoji, REACTION_IDS, reactionIn, reactionInAnswer, reactionOnly, reactionReply, REACTIONS, reminderCreateSchema, speakable, uuid, type Task,
+  ACTIVITIES, ACTIVITY_IDS, characterOrder, DEFAULT_CHARACTER, FAMILY_IDS, familyOf, orderReply, OUTFIT_IDS, OUTFITS, readCharacter, voiceFor,
+  palettes, parseEventStream, reactionEmoji, REACTION_IDS, reactionIn, reactionInAnswer, reactionOnly, reactionPlan, reactionReply, REACTIONS, reminderCreateSchema, speakable, uuid, type Task,
 } from '../src/index.ts';
 
 const streamOf = (...chunks: Uint8Array[]) => new ReadableStream<Uint8Array>({
@@ -119,7 +120,7 @@ describe('reactions', () => {
     const found = brief.map((emoji) => reactionOnly(emoji));
     expect(found).not.toContain(null);
     expect(new Set(found).size).toBe(25);
-    expect([...found].sort()).toEqual([...REACTION_IDS].sort());
+    for (const id of found) expect(REACTION_IDS).toContain(id);
   });
   it('gives no emoji or word to two reactions', () => {
     const all = REACTION_IDS.flatMap((id) => [...REACTIONS[id].emoji, ...REACTIONS[id].words]);
@@ -133,6 +134,11 @@ describe('reactions', () => {
     ['Dance with emojis', 'dance'], ['Show me an angry emoji', 'angry'], ['Can you please clap for me?', 'clap'], ['roll your eyes', 'eyeRoll'],
     ['أرني وجهك الضاحك', 'laugh'], ['أرسل لي قلباً', 'love'], ['ابكِ', 'sob'], ['اضحك', 'laugh'], ['أعطني قبلة', 'kiss'], ['احتفل', 'party'], ['ارقص من فضلك', 'dance'], ['أرني إيموجي غاضب', 'angry'], ['صفّق لي', 'clap'],
     ['Montre-moi ton visage fâché', 'angry'], ['Envoie-moi un cœur', 'love'], ['Pleure', 'sob'], ['Fais-moi un bisou', 'kiss'], ['Danse avec des emojis', 'dance'], ['Fais la fête !', 'party'],
+    // The orders named in the character's specification.
+    ['Dance.', 'dance'], ['Become sad.', 'tear'], ['Give me flowers.', 'bouquet'], ['Get angry.', 'angry'], ['Walk toward me.', 'come'], ['Sit down.', 'sit'], ['Go to sleep.', 'doze'], ['Sing.', 'sing'],
+    ['Throw a rock', 'throwRock'], ['Cross your arms', 'jealous'], ['Give me a gift', 'gift'], ['Prank me', 'prank'], ['Fall down', 'slip'], ['be jealous', 'jealous'],
+    ['ارمِ حجراً', 'throwRock'], ['أعطني وردة', 'bouquet'], ['اجلس', 'sit'], ['غنِّ لي', 'sing'], ['تعال هنا', 'come'], ['نم', 'doze'], ['كن خجولاً', 'shy'],
+    ['Offre-moi des fleurs', 'bouquet'], ['Assieds-toi', 'sit'], ['Chante-moi une chanson', 'sing'], ['Viens ici', 'come'], ['Sois jaloux', 'jealous'],
   ])('understands "%s"', (words, id) => {
     expect(reactionIn(words)).toBe(id);
     expect(reactionOnly(words)).toBe(id);
@@ -141,6 +147,16 @@ describe('reactions', () => {
     for (const words of ['Write about dance', 'I am sad', 'sad', 'حزين', 'How do I cry less?', 'ما معنى ضحك؟', 'love', 'What is a heart attack?', 'fire the employee', 'لا ترقص', 'pizza 🍕', '🍕', '']) expect(reactionIn(words), words).toBeNull();
     // Acts at once, but the words around the emoji still need a real answer.
     expect([reactionIn('I passed my exam 🎉'), reactionOnly('I passed my exam 🎉')]).toEqual(['party', null]);
+  });
+  it('plays several orders in a row when it knows every one', () => {
+    expect(reactionPlan('Dance then jump, and clap')).toEqual(['dance', 'starry', 'clap']);
+    expect(reactionPlan('ارقص ثم أعطني وردة')).toEqual(['dance', 'bouquet']);
+    expect(reactionPlan('اضحك وارقص')).toEqual(['laugh', 'dance']);
+    expect(reactionPlan('Danse puis assieds-toi')).toEqual(['dance', 'sit']);
+    expect(reactionPlan('😂💃🎁')).toEqual(['laugh', 'dance', 'gift']);
+    for (const words of ['dance and write a poem', 'sad and angry', 'rock and laser', 'ارقص واكتب قصة', 'then', ',']) expect(reactionPlan(words), words).toEqual([]);
+    expect(reactionPlan('clap, clap, clap, clap, clap')).toEqual([]);
+    expect(reactionReply(['dance', 'sit'], 'x', 'en')).toBe(`${reactionReply('dance', 'x', 'en')} ${reactionReply('sit', 'x', 'en')}`);
   });
   it('surprises only where the server chooses', () => {
     expect(['Surprise me', 'فاجئني', 'Surprends-moi !'].map((w) => reactionOnly(w, () => 'hug'))).toEqual(['hug', 'hug', 'hug']);
@@ -154,5 +170,39 @@ describe('reactions', () => {
       expect(speakable(reply)).toBe(REACTIONS[id].say[locale]);
       expect(reactionOnly(reactionEmoji(id))).toBe(id);
     }
+  });
+});
+
+describe('the character', () => {
+  it('changes clothes and shows its family when asked in any language', () => {
+    const wear = (words: string) => { const o = characterOrder(words, 'classic'); return o?.kind === 'outfit' ? o.outfit : o?.kind ?? null; };
+    expect(wear('Change clothes.')).toBe('doctor');
+    expect(characterOrder('غيّر ملابسك', 'hero')).toEqual({ kind: 'outfit', outfit: 'classic' });
+    expect(['Wear a business suit', 'Dress as a doctor', 'Put on your winter clothes', 'ارتدِ زي المهندس', 'البس ملابس رياضية', 'Mets un costume', 'Habille-toi en super-héros'].map(wear)).toEqual(['business', 'doctor', 'winter', 'engineer', 'sport', 'business', 'hero']);
+    expect(['Show your family.', 'أرني عائلتك', 'Montre-moi ta famille'].map(wear)).toEqual(['family', 'family', 'family']);
+    for (const words of ['doctor', 'family', 'العائلة', 'I need a doctor', 'What should I wear today?', 'wear a kilt', 'summer', 'write about my family', '']) expect(wear(words), words).toBeNull();
+  });
+  it('gives no outfit word twice and no order that is also a reaction', () => {
+    const words = OUTFIT_IDS.flatMap((id) => OUTFITS[id].words);
+    expect(words.filter((w, i) => words.indexOf(w) !== i)).toEqual([]);
+    for (const words of ['Change clothes', 'Show your family', 'Wear a suit']) expect(reactionPlan(words)).toEqual([]);
+  });
+  it('answers an order in its language', () => {
+    expect(orderReply({ kind: 'outfit', outfit: 'doctor' }, 'البس طبيب', 'en')).toContain('طبيب');
+    expect(reactionInAnswer(orderReply({ kind: 'family' }, 'show your family', 'fr'))).toBe('greet');
+  });
+  it('falls back to the usual when what is stored makes no sense', () => {
+    expect(readCharacter({ outfit: 'doctor', pitch: 1.2 })).toEqual({ ...DEFAULT_CHARACTER, outfit: 'doctor', pitch: 1.2 });
+    for (const stored of [null, undefined, 'x', { outfit: 'nothing' }, { pitch: 9 }, { extra: 1 }]) expect(readCharacter(stored)).toEqual(DEFAULT_CHARACTER);
+    expect(DEFAULT_CHARACTER.family).toBe(false);
+  });
+  it('lets feelings change the voice within what a voice can do', () => {
+    expect(voiceFor({ pitch: 1, speed: 1 })).toEqual({ pitch: 1, speed: 1 });
+    expect(voiceFor({ pitch: 1, speed: 1 }, 'sob').speed).toBeLessThan(1);
+    for (const mood of REACTION_IDS) for (const x of [0.5, 2]) { const v = voiceFor({ pitch: x, speed: x }, mood); expect(Math.min(v.pitch, v.speed)).toBeGreaterThanOrEqual(0.5); expect(Math.max(v.pitch, v.speed)).toBeLessThanOrEqual(2); }
+  });
+  it('gives everyone at home a part in every activity', () => {
+    expect([familyOf(1).length, familyOf(2).length]).toEqual([3, 4]);
+    for (const activity of ACTIVITY_IDS) for (const who of FAMILY_IDS) expect((Object.values(ACTIVITIES[activity]) as string[][]).flat(), `${activity} ${who}`).toContain(who);
   });
 });

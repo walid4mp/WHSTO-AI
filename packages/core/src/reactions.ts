@@ -25,7 +25,7 @@ export const REACTIONS = {
   tear: { emoji: ['😢', '😥', '😿', '☹', '🙁', '😞', '😔', '💔'], name: { ar: 'حزن', en: 'Sad', fr: 'Triste' }, say: { ar: 'أنا حزين معك.', en: 'That makes me sad too.', fr: 'Ça me rend triste aussi.' },
     words: ['sad', 'sadness', 'unhappy', 'tears', 'احزن', 'حزين', 'الحزين', 'حزن', 'زعلان', 'دموع', 'triste', 'tristesse', 'larmes'] },
   angry: { emoji: ['😡', '😠', '🤬', '💢', '😤'], name: { ar: 'غضب', en: 'Angry', fr: 'En colère' }, say: { ar: 'أنا غاضب الآن!', en: 'I am angry now!', fr: 'Je suis fâché !' },
-    words: ['angry', 'anger', 'mad', 'furious', 'stomp', 'اغضب', 'غاضب', 'الغاضب', 'غضب', 'غضبان', 'معصب', 'colere', 'en colere', 'fache', 'fache toi', 'furieux'] },
+    words: ['angry', 'anger', 'mad', 'furious', 'اغضب', 'غاضب', 'الغاضب', 'غضب', 'غضبان', 'معصب', 'colere', 'en colere', 'fache', 'fache toi', 'furieux'] },
   heartEyes: { emoji: ['😍', '😻'], name: { ar: 'عيون قلوب', en: 'Heart eyes', fr: 'Yeux en cœur' }, say: { ar: 'يا له من شيء رائع!', en: 'I love it!', fr: 'J\'adore !' },
     words: ['heart eyes', 'heart eye', 'in love', 'fall in love', 'عيون قلوب', 'عيون القلوب', 'قلوب في عينيك', 'yeux en coeur', 'yeux coeur', 'amoureux', 'tombe amoureux'] },
   adore: { emoji: ['🥰', '😊', '☺'], name: { ar: 'حنان', en: 'Affection', fr: 'Tendresse' }, say: { ar: 'أنت لطيف جداً.', en: 'You are so kind.', fr: 'Tu es adorable.' },
@@ -66,6 +66,36 @@ export const REACTIONS = {
     words: ['clap', 'clapping', 'applaud', 'applause', 'clap your hands', 'bravo', 'صفق', 'تصفيق', 'صفق لي', 'applaudis', 'applaudir', 'applaudissements', 'tape des mains'] },
   dance: { emoji: ['💃', '🕺', '🎵', '🎶', '🪩'], name: { ar: 'رقص', en: 'Dance', fr: 'Danser' }, say: { ar: 'هيا نرقص!', en: 'Let\'s dance!', fr: 'On danse !' },
     words: ['dance', 'dancing', 'ارقص', 'رقص', 'رقصة', 'danse', 'danser', 'danse pour moi'] },
+  throwRock: { emoji: ['🪨'], name: { ar: 'رمي حجر كرتوني', en: 'Throw a cartoon rock', fr: 'Lancer un caillou' }, say: { ar: 'خذ هذه! إنها من الإسفنج.', en: 'Take that! It is only foam.', fr: 'Prends ça ! C\'est de la mousse.' },
+    words: ['throw a rock', 'throw rock', 'throw a stone', 'throw rocks', 'rock', 'ارم حجرا', 'ارم حجر', 'ارمي حجر', 'رمي حجر', 'حجر', 'lance un caillou', 'lance une pierre', 'jette une pierre', 'caillou'] },
+  blaster: { emoji: ['🔫'], name: { ar: 'مسدس فقاعات', en: 'Bubble blaster', fr: 'Pistolet à bulles' }, say: { ar: 'فقاعات! بيو بيو!', en: 'Bubbles! Pew pew!', fr: 'Des bulles ! Piou piou !' },
+    words: ['blaster', 'bubble blaster', 'toy blaster', 'laser', 'shoot', 'shoot bubbles', 'bubbles', 'مسدس فقاعات', 'مسدس لعبة', 'فقاعات', 'ليزر', 'اطلق الليزر', 'اطلق فقاعات', 'pistolet a bulles', 'bulles', 'tire des bulles'] },
+  jealous: { emoji: ['😾', '🙎', '🙅'], name: { ar: 'غيرة مرحة', en: 'Playfully jealous', fr: 'Jaloux pour rire' }, say: { ar: 'همف! ومن هذا الآخر؟', en: 'Hmph! And who is that other one?', fr: 'Pff ! Et c\'est qui, l\'autre ?' },
+    words: ['jealous', 'be jealous', 'jealousy', 'pout', 'sulk', 'cross your arms', 'turn away', 'غيور', 'غيورا', 'غيرة', 'غر', 'غار', 'اعقد ذراعيك', 'اكتف يديك', 'ادر ظهرك', 'jaloux', 'jalousie', 'boude', 'croise les bras', 'tourne toi'] },
+  stamp: { emoji: ['🦶', '👣'], name: { ar: 'دبدبة بالقدمين', en: 'Stomp', fr: 'Taper du pied' }, say: { ar: 'لا لا لا!', en: 'No, no, no!', fr: 'Non, non, non !' },
+    words: ['stomp', 'stomping', 'stamp', 'stamp your feet', 'stomp your feet', 'دبدب', 'دبدبة', 'اضرب الارض', 'اضرب الارض بقدميك', 'tape du pied', 'tape des pieds', 'trepigne'] },
+  sit: { emoji: ['🪑', '🛋'], name: { ar: 'جلوس', en: 'Sit down', fr: 'S\'asseoir' }, say: { ar: 'سأجلس هنا معك.', en: 'I\'ll sit here with you.', fr: 'Je m\'assois avec toi.' },
+    words: ['sit', 'sit down', 'have a seat', 'اجلس', 'جلوس', 'اقعد', 'assieds toi', 'assis', 'assois toi'] },
+  bouquet: { emoji: ['💐', '🌹', '🌷', '🌸', '🌺', '🌻'], name: { ar: 'باقة زهور', en: 'Give flowers', fr: 'Offrir des fleurs' }, say: { ar: 'هذه الزهور لك.', en: 'These flowers are for you.', fr: 'Ces fleurs sont pour toi.' },
+    words: ['flowers', 'flower', 'bouquet', 'rose', 'roses', 'give flowers', 'زهور', 'زهرة', 'ورد', 'وردة', 'ورود', 'باقة', 'باقة زهور', 'باقة ورد', 'fleurs', 'fleur', 'bouquet de fleurs', 'offre moi des fleurs'] },
+  gift: { emoji: ['🎁'], name: { ar: 'هدية', en: 'Give a gift', fr: 'Offrir un cadeau' }, say: { ar: 'أحضرت لك هدية!', en: 'I brought you a present!', fr: 'Je t\'ai apporté un cadeau !' },
+    words: ['gift', 'present', 'a gift', 'هدية', 'هديه', 'هدايا', 'cadeau', 'cadeaux', 'offre moi un cadeau'] },
+  slip: { emoji: ['🍌', '🤕', '😵'], name: { ar: 'انزلاق مضحك', en: 'Slip and fall', fr: 'Glisser et tomber' }, say: { ar: 'أوبس! أنا بخير.', en: 'Oops! I\'m fine.', fr: 'Oups ! Je vais bien.' },
+    words: ['fall', 'fall down', 'slip', 'trip', 'funny fall', 'banana', 'اسقط', 'اوقع', 'قع', 'سقوط', 'انزلق', 'موزة', 'tombe', 'tomber', 'glisse', 'chute', 'banane'] },
+  prank: { emoji: ['👻', '🤡', '😈', '🎭'], name: { ar: 'مقلب', en: 'Prank', fr: 'Farce' }, say: { ar: 'بووو! هل خفت؟', en: 'Boo! Did I scare you?', fr: 'Bouh ! Je t\'ai fait peur ?' },
+    words: ['prank', 'boo', 'prank me', 'scare me', 'joke', 'مقلب', 'اعمل مقلبا', 'خوفني', 'اخفني', 'بوو', 'farce', 'bouh', 'fais moi peur', 'fais moi une farce'] },
+  shy: { emoji: ['🙈', '🫣'], name: { ar: 'خجل', en: 'Shy', fr: 'Timide' }, say: { ar: 'أوه، أخجلتني.', en: 'Oh, you\'re making me blush.', fr: 'Oh, tu me fais rougir.' },
+    words: ['shy', 'be shy', 'blush', 'embarrassed', 'خجول', 'خجولا', 'خجل', 'اخجل', 'محرج', 'timide', 'gene', 'rougis'] },
+  curious: { emoji: ['👀', '🔍', '🔎'], name: { ar: 'فضول', en: 'Curious', fr: 'Curieux' }, say: { ar: 'ما هذا؟ أخبرني المزيد.', en: 'What is this? Tell me more.', fr: 'C\'est quoi ? Dis-m\'en plus.' },
+    words: ['curious', 'be curious', 'curiosity', 'investigate', 'فضول', 'فضولي', 'فضوليا', 'تفحص', 'curieux', 'curiosite', 'examine'] },
+  shrug: { emoji: ['🤷', '😕', '🫤', '❓'], name: { ar: 'حيرة', en: 'Confused', fr: 'Perplexe' }, say: { ar: 'لا أدري!', en: 'I have no idea!', fr: 'Aucune idée !' },
+    words: ['confused', 'be confused', 'shrug', 'puzzled', 'محتار', 'محتارا', 'حائر', 'حائرا', 'حيرة', 'احتر', 'مرتبك', 'confus', 'perplexe', 'hausse les epaules'] },
+  calm: { emoji: ['🧘', '😌', '🕊'], name: { ar: 'هدوء', en: 'Calm', fr: 'Calme' }, say: { ar: 'خذ نفساً عميقاً معي.', en: 'Take a deep breath with me.', fr: 'Respire profondément avec moi.' },
+    words: ['calm', 'calm down', 'be calm', 'relax', 'meditate', 'breathe', 'هادئ', 'هادئا', 'اهدا', 'هدوء', 'استرخ', 'تامل', 'تنفس', 'calme', 'calme toi', 'detends toi', 'medite', 'respire'] },
+  sing: { emoji: ['🎤', '🎙'], name: { ar: 'غناء', en: 'Sing', fr: 'Chanter' }, say: { ar: 'لا لا لا! هل أعجبك صوتي؟', en: 'La la la! Do you like my voice?', fr: 'La la la ! Tu aimes ma voix ?' },
+    words: ['sing', 'singing', 'sing a song', 'song', 'غن', 'غني', 'غناء', 'اغنية', 'غن لي', 'chante', 'chanter', 'chanson', 'chante moi une chanson'] },
+  come: { emoji: ['🚶', '🏃'], name: { ar: 'اقترب مني', en: 'Walk to me', fr: 'Venir vers moi' }, say: { ar: 'ها أنا قادم!', en: 'Here I come!', fr: 'J\'arrive !' },
+    words: ['come', 'come here', 'come closer', 'walk', 'walk toward me', 'walk towards me', 'walk to me', 'تعال', 'تعال هنا', 'اقترب', 'اقترب مني', 'امش', 'امش نحوي', 'امش الي', 'سر نحوي', 'viens', 'viens ici', 'approche', 'approche toi', 'marche', 'marche vers moi'] },
 } as const satisfies Record<string, Entry>;
 
 export type ReactionId = keyof typeof REACTIONS;
@@ -79,7 +109,7 @@ const byWords = new Map<string, ReactionId>(REACTION_IDS.flatMap((id) => REACTIO
 // Said alone, these tell how someone feels and deserve a real answer. "Show me sad" is a request.
 const FEELINGS = new Set(['sad', 'unhappy', 'tears', 'sadness', 'angry', 'mad', 'furious', 'anger', 'scared', 'surprised', 'shocked', 'shock', 'bored', 'sleepy', 'excited', 'amazed', 'in love', 'love', 'like', 'cute', 'cool',
   'حزين', 'الحزين', 'حزن', 'زعلان', 'دموع', 'غاضب', 'غضب', 'غضبان', 'معصب', 'مصدوم', 'صدمة', 'خائف', 'مندهش', 'ملل', 'نائم', 'متحمس', 'منبهر', 'بريء', 'حب', 'لطيف', 'باكي',
-  'triste', 'tristesse', 'larmes', 'colere', 'en colere', 'fache', 'furieux', 'choque', 'surpris', 'effraye', 'peur', 'blase', 'excite', 'emerveille', 'amoureux', 'amour', 'mignon']);
+  'triste', 'tristesse', 'larmes', 'colere', 'en colere', 'fache', 'furieux', 'choque', 'surpris', 'effraye', 'peur', 'blase', 'excite', 'emerveille', 'amoureux', 'amour', 'mignon', 'jealous', 'shy', 'embarrassed', 'curious', 'confused', 'puzzled', 'calm', 'joke', 'غيور', 'غيرة', 'خجول', 'خجل', 'محرج', 'فضول', 'فضولي', 'محتار', 'حائر', 'حيرة', 'مرتبك', 'هادئ', 'jaloux', 'timide', 'gene', 'curieux', 'confus', 'perplexe', 'calme', 'song', 'chanson', 'اغنية', 'laser', 'ليزر', 'rock', 'حجر', 'banana', 'banane', 'موزة', 'trip', 'gift', 'present', 'هدية', 'cadeau', 'walk', 'marche']);
 
 /** The first emoji in the text that the character knows. Skin tones and variants do not matter. */
 export function reactionInEmoji(text: string): ReactionId | null {
@@ -91,7 +121,7 @@ export function reactionInEmoji(text: string): ReactionId | null {
 }
 
 /** Lower case, no accents or vowel marks, one form of each Arabic letter, single spaces. */
-const plain = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u064b-\u065f\u0670\u0640]/g, '')
+export const plain = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u064b-\u065f\u0670\u0640]/g, '')
   .replace(/œ/g, 'oe').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي')
   .replace(/[^\u0621-\u064aa-z0-9]+/g, ' ').trim();
 
@@ -115,31 +145,58 @@ const SURPRISE = ['surprise me', 'surprise', 'فاجئني', 'فاجاني', 'ف
 export function reactionInWords(text: string, surprise?: () => ReactionId): ReactionId | null {
   if (text.length > 80) return null;
   const said = plain(text);
-  for (let left = said; ;) {
+  return asked(said, (left) => {
     if (SURPRISE.includes(left)) return surprise?.() ?? null;
     const id = byWords.get(left);
-    if (id) return left === said && FEELINGS.has(left) ? null : id;
+    return id && !(left === said && FEELINGS.has(left)) ? id : null;
+  });
+}
+/** Takes polite words off an order, one at a time, until `read` knows what is left. */
+export function asked<T>(said: string, read: (left: string) => T | null): T | null {
+  for (let left = said; ;) {
+    const found = read(left);
+    if (found) return found;
     const next = left.replace(OPENING, '');
     const shorter = next === left ? left.replace(ENDING, '') : next;
     if (shorter === left) return null;
     left = shorter;
   }
 }
-const randomReaction = () => REACTION_IDS[Math.floor(Math.random() * REACTION_IDS.length)]!;
+export const randomReaction = () => REACTION_IDS[Math.floor(Math.random() * REACTION_IDS.length)]!;
 
-/** Set when the whole message is a reaction or an order for one. The server answers those itself, without an AI model. */
-export function reactionOnly(message: string, surprise = randomReaction): ReactionId | null {
-  if (message.length > 80) return null;
-  return /[\p{L}\p{N}]/u.test(message) ? reactionInWords(message, surprise) : reactionInEmoji(message);
+/** Between two orders. The Arabic "and" is written onto the next word, so it is tried last. */
+const THEN = [/\s*[,،;؛]\s*(?:and then|then|and|ثم|et puis|puis|et)?\s*|\s+(?:and then|then|and after that|ثم|وبعدها|وبعد ذلك|بعدها|et puis|puis|ensuite)\s+/iu, /\s+(?:and|et)\s+/iu, /\s+و(?=\p{L})/u];
+export const MAX_ACTS = 4;
+/** Set when the whole message is made of reactions or orders for them, such as "dance then jump". Every part has to be
+    known. The server answers those itself, without an AI model. */
+export function reactionPlan(message: string, surprise?: () => ReactionId): ReactionId[] {
+  if (message.length > 120) return [];
+  if (!/[\p{L}\p{N}]/u.test(message)) return [...new Set([...message].flatMap((char) => byEmoji.get(char) ?? []))].slice(0, MAX_ACTS);
+  const one = reactionInWords(message, surprise);
+  if (one) return [one];
+  for (const between of THEN) {
+    const parts = message.split(between).filter((p) => p.trim());
+    if (parts.length < 2 || parts.length > MAX_ACTS) continue;
+    const plans = parts.map((p) => reactionPlan(p, surprise));
+    if (plans.every((p) => p.length)) return plans.flat().slice(0, MAX_ACTS);
+  }
+  return [];
 }
+export const reactionOnly = (message: string, surprise = randomReaction): ReactionId | null => reactionPlan(message, surprise)[0] ?? null;
 /** In the language of the order, or the reader's own when there were no words. */
-export function reactionReply(id: ReactionId, message: string, locale: Locale): string {
+export function reactionReply(ids: ReactionId | readonly ReactionId[], message: string, locale: Locale): string {
   const language = /[\u0621-\u064a]/.test(message) ? 'ar' : /\p{L}/u.test(message) && locale === 'ar' ? 'en' : locale;
-  return `${REACTIONS[id].say[language]} ${reactionEmoji(id)}`;
+  return [ids].flat().map((id: ReactionId) => `${REACTIONS[id].say[language]} ${reactionEmoji(id)}`).join(' ');
 }
 
-/** What a message asks of the character at once: an emoji it knows, or an order in words. Pasted documents ask nothing. */
-export const reactionIn = (message: string): ReactionId | null => (message.length <= 400 ? reactionInEmoji(message) ?? reactionInWords(message) : null);
+/** What a message asks of the character at once: emoji it knows, or orders in words. Pasted documents ask nothing. */
+export function reactionsIn(message: string): ReactionId[] {
+  if (message.length > 400) return [];
+  const plan = reactionPlan(message);
+  const first = plan.length ? null : reactionInEmoji(message);
+  return first ? [first] : plan;
+}
+export const reactionIn = (message: string): ReactionId | null => reactionsIn(message)[0] ?? null;
 
 /** The AI answers with an emoji from the list to make the character act. Long answers only use emoji as decoration. */
 export const reactionInAnswer = (answer: string): ReactionId | null => (answer.length <= 280 ? reactionInEmoji(answer) : null);

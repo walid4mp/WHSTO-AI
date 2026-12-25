@@ -287,7 +287,7 @@ const tests = {
     const acting = (id) => page.locator(`.reaction-stage[data-reaction="${id}"] [data-mascot-mode="3d"] canvas`).waitFor({ timeout: 30_000 });
     const gone = () => stage.waitFor({ state: 'hidden', timeout: 15_000 });
     await page.getByRole('button', { name: 'React', exact: true }).click();
-    assert.equal(await page.getByRole('group', { name: 'Reactions' }).getByRole('button').count(), 25);
+    assert.equal(await page.getByRole('group', { name: 'Reactions' }).getByRole('button').count(), 40);
     await page.getByRole('button', { name: 'Laugh', exact: true }).click();
     await acting('laugh');
     await page.locator('.answer').getByText('Ha ha ha! Good one! 😂').waitFor();
@@ -318,6 +318,38 @@ const tests = {
     await say(page, '👏');
     await page.locator('.reaction-stage[data-reaction="clap"] img[src$="/clap.webp"]').waitFor();
     assert.deepEqual(await page.evaluate(() => window.played), []);
+  },
+
+  async 'character: clothes, orders, voice, and a family that talks only when asked for'({ page }) {
+    await page.addInitScript(() => {
+      window.played = [];
+      HTMLMediaElement.prototype.play = function () { window.played.push(this.src.split('/').at(-1)); return Promise.resolve(); };
+    });
+    await signedIn(page);
+    await page.goto(`${WEB}/character?mascot=3d`);
+    await page.locator('.mascot-character[data-mascot-mode="3d"] canvas').waitFor({ timeout: 30_000 });
+    assert.equal(await page.locator('.family-stage').count(), 0, 'the family is off until it is asked for');
+    await page.getByRole('button', { name: 'Doctor', exact: true }).click();
+    const order = page.getByLabel('Tell it what to do');
+    const tell = async (words) => { await order.fill(words); await order.press('Enter'); };
+    await tell('Dance then jump');
+    await page.waitForFunction(() => window.played.join() === 'sound-dance.mp3,sound-tada.mp3');
+    await tell('What is the capital of Peru');
+    await page.getByText('It does not know that move').waitFor();
+    await tell('Show your family');
+    await page.locator('.family-stage canvas').waitFor({ timeout: 30_000 });
+    await page.getByLabel('What should they talk about?').fill('A picnic');
+    await page.getByRole('button', { name: 'Let them talk' }).click();
+    await page.locator('.family-lines li[aria-current]').waitFor();
+    await page.reload();
+    await page.getByRole('button', { name: 'Doctor', exact: true, pressed: true }).waitFor();
+    await page.goto(`${WEB}/home?mascot=image`);
+    await page.locator('.assistant img[src*="wear/mini-doctor-"]').waitFor();
+    // In a chat an order dresses it too, without a model.
+    await page.goto(`${WEB}/chat?mascot=image`);
+    await say(page, 'Wear your sport clothes');
+    await page.locator('.answer').getByText('😎').waitFor();
+    await page.locator('.mascot-head img[src*="wear/mini-sport-idle"]').waitFor();
   },
 
   async 'password reset by code, then password change asks for the current one'({ page }) {
@@ -548,7 +580,7 @@ const tests = {
     await page.locator('.welcome-copy').waitFor();
     await fits(page, '/welcome');
     await signedIn(page, { locale: 'ar', name: 'لينا' });
-    for (const path of ['/home', '/chat', '/chats', '/voice', '/vision', '/files', '/memory', '/studio', '/studio?tool=email', '/create', '/tasks', '/reminders', '/search', '/actions', '/usage', '/settings', '/menu']) {
+    for (const path of ['/home', '/chat', '/chats', '/voice', '/vision', '/files', '/memory', '/studio', '/studio?tool=email', '/create', '/character', '/tasks', '/reminders', '/search', '/actions', '/usage', '/settings', '/menu']) {
       await page.goto(WEB + path);
       await page.locator('main h1').first().waitFor();
       await page.waitForLoadState('networkidle');

@@ -6,11 +6,13 @@ import { Keyboard, Pressable, useWindowDimensions, View, type GestureResponderEv
 import Animated, { FadeIn, FadeOut, ZoomIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { radius, type MessageKey, type ReactionId } from '@whsto/core';
+import { filmOf } from '@whsto/mascot/family-spots';
 import { freeTop } from '@whsto/mascot/place';
 import { afterAnswer, isLoop, isReaction, loopFor, onReact, SECONDS, type MascotOnce, type MascotState } from '@whsto/mascot/states';
+import { useLook } from '@/lib/character';
 import { useUi } from '@/lib/preferences';
 import { AlarmClock, Eye, EyeOff, Files, Globe, ListTodo, MessageSquare, Mic, Minimize2, PenLine } from './icons';
-import { MINI, WHOLE, type Films } from './mascot-films';
+import { FILMS } from './mascot-films';
 import { measureControls, onControlsMoved } from './tap';
 import { Btn, Sheet, Txt, useToast, type Icon } from './ui';
 
@@ -33,13 +35,16 @@ function useActing(state: MascotState): MascotState {
   return once ?? (isLoop(state) ? state : 'idle');
 }
 
-function Film({ films, state, width, height }: { films: Films; state: MascotState; width: number; height: number }) {
+/** `mini` shows the head and shoulders. */
+function Film({ mini = false, state, width, height }: { mini?: boolean; state: MascotState; width: number; height: number }) {
   const calm = useReducedMotion();
+  const { outfit } = useLook();
   const acting = useActing(state);
-  const shown = films[acting] ? acting : 'idle';
+  const known = FILMS[filmOf('whsto', acting, outfit, mini)];
+  const film = known ?? FILMS[filmOf('whsto', 'idle', outfit, mini)]!;
   return (
     <View testID="mascot" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ width, height }}>
-      <Image source={films[shown]![calm ? 1 : 0]} style={{ width, height }} contentFit="contain" transition={calm ? 0 : 180} cachePolicy="memory" accessibilityLabel={shown} />
+      <Image source={film[calm ? 1 : 0]} style={{ width, height }} contentFit="contain" transition={calm ? 0 : 180} cachePolicy="memory" accessibilityLabel={known ? acting : 'idle'} />
     </View>
   );
 }
@@ -59,12 +64,12 @@ function useKeyboardOpen() {
 
 /** The whole character. Decorative: the text beside it says the same. Smaller on short screens, and gone while the
     keyboard is open, so it never pushes a control out of view. */
-export function MascotView({ state, height }: { state: MascotState; height: number }) {
+export function MascotView({ state, height, always = false }: { state: MascotState; height: number; always?: boolean }) {
   const { mascot } = useUi();
   const typing = useKeyboardOpen();
   const fits = Math.min(height, (useWindowDimensions().height - 400) / 2);
-  if (!mascot || typing || fits < 80) return null;
-  return <Animated.View entering={FadeIn.duration(500)} style={{ alignItems: 'center' }}><Film films={WHOLE} state={state} height={fits} width={fits * 320 / 360} /></Animated.View>;
+  if ((!mascot && !always) || typing || fits < 80) return null;
+  return <Animated.View entering={FadeIn.duration(500)} style={{ alignItems: 'center' }}><Film state={state} height={fits} width={fits * 320 / 360} /></Animated.View>;
 }
 
 /** Comes out over the chat to act a reaction, then leaves. */
@@ -85,7 +90,7 @@ export function ReactionStage() {
   return (
     <View pointerEvents="none" style={{ position: 'absolute', bottom: '100%', left: 0, right: 0, alignItems: 'center', zIndex: 5 }}>
       <Animated.View key={act.n} testID={`reaction-${act.id}`} entering={calm ? FadeIn : ZoomIn.duration(220)} exiting={FadeOut.duration(180)} style={{ borderRadius: tall / 2, backgroundColor: `${p.bg}d9`, paddingHorizontal: 14 }}>
-        <Image source={WHOLE[act.id]![calm ? 1 : 0]} style={{ height: tall, width: tall * 320 / 360 }} contentFit="contain" cachePolicy="none" accessibilityLabel={act.id} />
+        <Image source={FILMS[act.id]![calm ? 1 : 0]} style={{ height: tall, width: tall * 320 / 360 }} contentFit="contain" cachePolicy="none" accessibilityLabel={act.id} />
       </Animated.View>
     </View>
   );
@@ -102,7 +107,7 @@ export function ChatMascot({ busy, writing, reading, failed }: { busy: boolean; 
   }
   if (!mascot) return null;
   const state = loopFor({ thinking: busy, speaking: writing || reading });
-  return <Film films={MINI} state={state === 'idle' && end ? end : state} width={48} height={48} />;
+  return <Film mini state={state === 'idle' && end ? end : state} width={48} height={48} />;
 }
 
 const CARDS: { href: '/chat' | '/voice' | '/vision' | '/files' | '/studio' | '/search' | '/tasks' | '/reminders'; label: MessageKey; icon: Icon }[] = [
@@ -137,7 +142,7 @@ export function Assistant() {
       setPlace({ right: p.right ?? !rtl, y: Math.min(1, Math.max(0, Number(p.y ?? 1))) || 0, small: p.small === true });
     });
   }, [rtl]);
-  if (!mascot || !place || ['/chat', '/voice', '/admin'].includes(path)) return null;
+  if (!mascot || !place || ['/chat', '/voice', '/admin', '/character'].includes(path)) return null;
   return <Floating place={place} path={path} keep={(next) => { setPlace(next); void AsyncStorage.setItem(PLACE, JSON.stringify(next)); }} />;
 }
 
@@ -250,12 +255,12 @@ function Floating({ place, path, keep }: { place: Place; path: string; keep: (pl
           }}
           style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: place.small ? p.raised : 'transparent' }}
         >
-          <Film films={MINI} state={state} width={size} height={size} />
+          <Film mini state={state} width={size} height={size} />
         </Pressable>
       </Animated.View>
       {open ? (
         <Sheet title="WHSTO AI" onClose={() => setOpen(false)}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}><Film films={MINI} state="wave" width={96} height={96} /><Txt v="lead" style={{ flex: 1 }}>{t('mascot.greeting')}</Txt></View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}><Film mini state="wave" width={96} height={96} /><Txt v="lead" style={{ flex: 1 }}>{t('mascot.greeting')}</Txt></View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
             {CARDS.map(({ href, label, icon: Glyph }) => (
               <Pressable key={href} accessibilityRole="link" accessibilityLabel={t(label)} onPress={() => { setOpen(false); router.navigate(href); }}

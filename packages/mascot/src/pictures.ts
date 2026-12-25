@@ -1,3 +1,5 @@
+import type { OutfitId } from '@whsto/core/character';
+import { filmOf } from './family-spots.ts';
 import type { View } from './stage.ts';
 import { isLoop, isReaction, SECONDS, type MascotLoop, type MascotOnce, type MascotState } from './states.ts';
 
@@ -8,6 +10,7 @@ export interface MascotOptions {
   /** Which pictures to use: `mini` ones show the head and shoulders. */
   mini?: boolean;
   pedestal?: boolean;
+  outfit?: OutfitId;
   /** Links to fly around the character, inside `host`. */
   cards?: HTMLElement[];
   onCard?: (index: number | null) => void;
@@ -24,6 +27,7 @@ export interface Mascot {
   /** Walks into another place on the page. */
   moveTo(host: HTMLElement, view?: View): void;
   lookAt(x: number, y: number): void;
+  wear(outfit: OutfitId): void;
   /** Camera towards the face, from 0 to 1. */
   dolly(amount: number): void;
   setMouth(level: number | null): void;
@@ -41,10 +45,12 @@ export class Pictures implements Mascot {
   private timer = 0;
   private assets: string;
   private mini: boolean;
+  private outfit: OutfitId;
 
   constructor(host: HTMLElement, options: MascotOptions) {
     this.mini = options.mini ?? false;
-    this.assets = `${options.assets}/${options.mini ? 'mini-' : ''}`;
+    this.assets = options.assets;
+    this.outfit = options.outfit ?? 'classic';
     this.img.alt = '';
     this.img.className = 'mascot-image';
     this.img.decoding = 'async';
@@ -54,7 +60,7 @@ export class Pictures implements Mascot {
   }
   private show(state: MascotState) {
     this.state = state;
-    this.img.src = `${this.assets}${state}${reducedMotion() ? '-still' : ''}.webp`;
+    this.img.src = `${this.assets}/${filmOf('whsto', state, this.outfit, this.mini)}${reducedMotion() ? '-still' : ''}.webp`;
   }
   set(state: MascotState) {
     // The small head has no films of the emoji reactions; those play on the full character.
@@ -74,6 +80,11 @@ export class Pictures implements Mascot {
     delete this.img.parentElement?.dataset.mascotMode;
     host.append(this.img);
     host.dataset.mascotMode = 'image';
+  }
+  wear(outfit: OutfitId) {
+    if (outfit === this.outfit) return;
+    this.outfit = outfit;
+    this.show(this.state);
   }
   lookAt() { /* pictures cannot turn */ }
   dolly() { /* the picture has one frame */ }

@@ -2,9 +2,10 @@ import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import * as Speech from 'expo-speech';
 import { useEffect, useRef } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { radius, REACTION_IDS, REACTIONS, reactionEmoji } from '@whsto/core';
+import { radius, REACTION_IDS, REACTIONS, reactionEmoji, voiceFor } from '@whsto/core';
 import { ACTS, isReaction, onReact } from '@whsto/mascot/states';
 import { speechLanguage } from '@/lib/audio';
+import { useLook } from '@/lib/character';
 import { useUi } from '@/lib/preferences';
 import { SOUNDS } from './mascot-films';
 import { Sheet, Txt } from './ui';
@@ -12,6 +13,7 @@ import { Sheet, Txt } from './ui';
 /** Plays what the character's reactions sound like. `quiet` is for a spoken conversation, where the answer matters more. */
 export function useReactionSound({ quiet = false, hush = false }: { quiet?: boolean; hush?: boolean } = {}) {
   const { mascot, reactionSound, locale } = useUi();
+  const look = useLook();
   const player = useRef<AudioPlayer | null>(null);
   useEffect(() => {
     if (!mascot || reactionSound === 'off') return;
@@ -28,7 +30,9 @@ export function useReactionSound({ quiet = false, hush = false }: { quiet?: bool
       sound.addListener('playbackStatusUpdate', (status) => {
         if (!status.didJustFinish || player.current !== sound) return;
         stop();
-        if (reactionSound === 'voice' && !quiet) Speech.speak(REACTIONS[state].say[locale], { language: speechLanguage(locale) });
+        if (reactionSound !== 'voice' || quiet) return;
+        const { pitch, speed } = voiceFor(look, state);
+        Speech.speak(REACTIONS[state].say[locale], { language: speechLanguage(locale), pitch, rate: speed });
       });
       sound.play();
     });
@@ -36,7 +40,7 @@ export function useReactionSound({ quiet = false, hush = false }: { quiet?: bool
       off();
       stop();
     };
-  }, [mascot, reactionSound, quiet, locale]);
+  }, [mascot, reactionSound, quiet, locale, look]);
   // The microphone must not hear it.
   useEffect(() => {
     if (hush) player.current?.pause();

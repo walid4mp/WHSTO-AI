@@ -175,9 +175,9 @@ export function Meter({ label, used, limit }: { label: string; used: number; lim
   );
 }
 
-/** Page frame: safe areas, title, optional back button, scrolling and keyboard handling. */
-export function Screen({ title, body, back, actions, scroll = true, children }: {
-  title?: string; body?: string; back?: boolean; actions?: ReactNode; scroll?: boolean; children: ReactNode;
+/** Page frame: safe areas, title, optional back button, scrolling and keyboard handling. `pinned` stays in view above what scrolls. */
+export function Screen({ title, body, back, actions, scroll = true, pinned, children }: {
+  title?: string; body?: string; back?: boolean; actions?: ReactNode; scroll?: boolean; pinned?: ReactNode; children: ReactNode;
 }) {
   const { p, t, rtl } = useUi();
   const insets = useSafeAreaInsets();
@@ -196,8 +196,9 @@ export function Screen({ title, body, back, actions, scroll = true, children }: 
   return (
     <FocusedScreen value={useIsFocused()}>
     <KeyboardAvoidingView behavior="padding" enabled={Platform.OS !== 'web'} style={frame}>
+      {pinned ? <View style={[pad, { gap: 12, paddingBottom: 12 }]}>{head}{pinned}</View> : null}
       {scroll ? (
-        <ScrollView {...scrolling} keyboardShouldPersistTaps="handled" contentContainerStyle={[pad, { flexGrow: 1, gap: 22, paddingBottom: insets.bottom + 32, width: '100%', maxWidth: 760, alignSelf: 'center' }]}>{head}{children}</ScrollView>
+        <ScrollView {...scrolling} keyboardShouldPersistTaps="handled" contentContainerStyle={[pad, pinned ? { paddingTop: 4 } : null, { flexGrow: 1, gap: 22, paddingBottom: insets.bottom + 32, width: '100%', maxWidth: 760, alignSelf: 'center' }]}>{pinned ? null : head}{children}</ScrollView>
       ) : <View style={[pad, { flex: 1, gap: 14 }]}>{head}{children}</View>}
     </KeyboardAvoidingView>
     </FocusedScreen>

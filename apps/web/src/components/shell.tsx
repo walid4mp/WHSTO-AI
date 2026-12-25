@@ -1,7 +1,7 @@
 'use client';
 import {
   Activity, AlarmClock, Bell, Brain, Eye, Files, Globe, Home, LayoutGrid, ListTodo, MessageSquare, Mic,
-  PenLine, Plus, Settings, ShieldCheck, ShieldUser, WandSparkles, type LucideIcon,
+  PenLine, Plus, Settings, Shirt, ShieldCheck, ShieldUser, WandSparkles, type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -11,6 +11,7 @@ import {
   useActions, useCapabilities, useConversations, useNotifications, useProfile, useReadNotifications, useUpdateProfile,
 } from '@whsto/core/react';
 import { asset } from '@/lib/base';
+import { CharacterProvider } from '@/lib/character';
 import { timezone, usePreferences } from '@/lib/preferences';
 import { useSession } from '@/lib/providers';
 import { Splash, Wordmark } from './brand';
@@ -30,6 +31,7 @@ export const NAV: NavItem[] = [
   { href: '/reminders', label: 'nav.reminders', icon: AlarmClock },
   { href: '/actions', label: 'nav.actions', icon: ShieldCheck },
   { href: '/memory', label: 'nav.memory', icon: Brain },
+  { href: '/character', label: 'nav.character', icon: Shirt },
 ];
 export const ADMIN: NavItem = { href: '/admin', label: 'nav.admin', icon: ShieldUser };
 export const MORE: NavItem[] = [
@@ -156,7 +158,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (session === null) router.replace(localStorage.getItem('whsto.welcomed') ? '/login' : '/welcome');
   }, [session, router]);
-  return session ? <SignedIn key={session.user.id}>{children}</SignedIn> : <Splash />;
+  return session ? <CharacterProvider key={session.user.id}><SignedIn>{children}</SignedIn></CharacterProvider> : <Splash />;
 }
 
 function SignedIn({ children }: { children: ReactNode }) {

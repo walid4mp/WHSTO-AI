@@ -179,6 +179,36 @@ const tests = {
     await fits(page, 'chat');
   },
 
+  async 'character: clothes, orders, voice, and the family'(page) {
+    await login(page);
+    await page.goto(`${WEB}/character`);
+    await page.getByTestId('mascot').locator('img').first().waitFor();
+    assert.equal(await page.getByTestId('family').count(), 0, 'the family is off until it is asked for');
+    await page.getByRole('radio', { name: 'Doctor' }).click();
+    await shot(page, 'character');
+    await fits(page, 'character');
+    const order = field(page, 'Tell it what to do');
+    await order.fill('Dance');
+    await button(page, 'Do it').click();
+    await page.getByTestId('mascot').locator('img[alt=dance]').first().waitFor({ state: 'attached' });
+    await button(page, 'Pitch +').click();
+    await text(page, '110%').waitFor();
+    await order.fill('Show your family');
+    await button(page, 'Do it').click();
+    await page.getByTestId('family').waitFor();
+    await button(page, 'Group hug').click();
+    await page.waitForTimeout(500);
+    await shot(page, 'character-family');
+    await field(page, 'What should they talk about?').fill('A picnic');
+    await button(page, 'Let them talk').click();
+    await page.getByTestId('family-line-now').waitFor();
+    await shot(page, 'character-talk');
+    await fits(page, 'character');
+    await page.reload();
+    await page.getByRole('radio', { name: 'Doctor' }).and(page.locator('[aria-checked=true]')).waitFor();
+    await text(page, '110%').waitFor();
+  },
+
   async 'mascot: welcomes, thinks in a chat, stays clear of controls, moves, opens features, hides'(page) {
     await page.goto(`${WEB}/welcome`);
     await page.getByTestId('mascot').locator('img').first().waitFor({ state: 'attached' });
@@ -358,7 +388,7 @@ const tests = {
     const { rows } = await admin(supabase, 'GET', `/rest/v1/profiles?select=locale,theme&email=eq.${encodeURIComponent(email)}`).then((rows) => ({ rows }), () => ({ rows: null }));
     if (rows) assert.deepEqual(rows[0], { locale: 'ar', theme: 'light' });
     await shot(page, 'ar-settings');
-    for (const route of ['home', 'chats', 'chat', 'voice', 'tasks', 'menu', 'vision', 'files', 'memory', 'studio', 'reminders', 'search', 'actions', 'usage', 'notifications']) {
+    for (const route of ['home', 'chats', 'chat', 'voice', 'tasks', 'menu', 'vision', 'files', 'memory', 'studio', 'character', 'reminders', 'search', 'actions', 'usage', 'notifications']) {
       await page.goto(`${WEB}/${route}`);
       await page.waitForTimeout(700);
       await fits(page, route);

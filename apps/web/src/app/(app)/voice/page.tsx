@@ -72,7 +72,7 @@ export default function VoicePage() {
   return (
     <div className="content">
       <section className="voice">
-        <MascotStage className="mascot-voice" state={problem ?? failed ? 'sad' : LOOPS[state]} />
+        <MascotStage className="mascot-voice" mouth={speaker.mouth} state={problem ?? failed ? 'sad' : LOOPS[state]} />
         <VoiceArc state={state} level={recorder.level} />
         <h1 aria-live="polite">{state === 'idle' ? t('voice.title') : state === 'listening' && muted ? t('voice.muted') : t(`voice.${state}`)}</h1>
         {problem ?? failed ? <p className="field-error" role="alert">{problem ?? failed}</p> : null}

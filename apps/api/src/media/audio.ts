@@ -1,4 +1,5 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ffmpeg, file, probe } from './video.ts';
 
@@ -51,6 +52,25 @@ export async function forListening(data: Buffer, dir: string, signal: AbortSigna
   const out = join(dir, 'speech.mp3');
   await ffmpeg([...file(path), '-map', '0:a:0', '-t', String(MAX_SOUND_SECONDS), '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'libmp3lame', '-b:a', '48k', out], signal);
   return readFile(out);
+}
+
+/** Changes how high and how fast a voice is, each without the other. Gives the voice back as it was if that fails. */
+export async function inVoice(audio: { data: Buffer; mime: string }, { pitch, speed }: { pitch: number; speed: number }, signal: AbortSignal, onError: (e: unknown) => void) {
+  if (pitch === 1 && speed === 1) return audio;
+  // Between a half and four times, which stays inside what one `atempo` accepts.
+  const tempo = (speed / pitch).toFixed(3);
+  const dir = await mkdtemp(join(tmpdir(), 'whsto-'));
+  try {
+    const out = join(dir, 'out.mp3');
+    await ffmpeg([...file(await put(audio.data, 'in', dir)), '-map', '0:a:0', '-af', `aresample=24000,asetrate=${Math.round(24000 * pitch)},aresample=24000,atempo=${tempo}`, ...MP3, '-ar', '24000', '-b:a', '64k', out], signal);
+    return { data: await readFile(out), mime: 'audio/mpeg' };
+  } catch (error) {
+    signal.throwIfAborted();
+    onError(error);
+    return audio;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 
 export interface Line { start: number; end: number; text: string }
