@@ -126,7 +126,7 @@ function Sections({ profile }: { profile: Profile }) {
 
       <section className="settings-section">
         <h2>{t('settings.about')}</h2>
-        <p>WHSTO AI, {t('settings.version', { v: '0.1.0' })}</p>
+        <p>WHSTO AI, {t('settings.version', { v: '0.2.0' })}</p>
         <p className="muted">{t('app.tagline')}</p>
         <div className="row">
           <Button icon={LogOut} onClick={() => void supabase().auth.signOut({ scope: 'local' })}>{t('auth.logout')}</Button>

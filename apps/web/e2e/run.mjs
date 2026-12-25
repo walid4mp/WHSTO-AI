@@ -120,7 +120,7 @@ const tests = {
     await page.reload();
     await main.locator('.cost').filter({ hasText: 'credits' }).waitFor();
     // Paying, with the provider played by the test: the page trusts only what the server says on the way back.
-    const answer = (route, body) => route.fulfill({ json: body, headers: { 'access-control-allow-origin': WEB, 'access-control-allow-credentials': 'true' } });
+    const answer = (route, body) => route.fulfill({ json: body, headers: { 'access-control-allow-origin': new URL(WEB).origin, 'access-control-allow-credentials': 'true' } });
     const payment = crypto.randomUUID();
     let paid = false;
     await page.route(`**/v1/billing`, async (route) => {
@@ -141,7 +141,7 @@ const tests = {
     await dialog.getByText('25% off').waitFor();
     await shot(page, 'checkout');
     await dialog.getByRole('button', { name: /^Pay/ }).click();
-    await page.waitForURL(`**/plans?payment=${payment}`);
+    await page.waitForURL((u) => /\/plans\/?$/.test(u.pathname) && u.searchParams.get('payment') === payment);
     await main.getByRole('status').filter({ hasText: /payment/i }).waitFor();
     assert.equal(await main.getByText('Paid. What you bought is ready.').count(), 0, 'coming back is not being paid');
     paid = true;

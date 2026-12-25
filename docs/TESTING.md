@@ -9,6 +9,7 @@
 | Reactions | `npm run test:reactions -w @whsto/mascot` | Plays all 40 on the real model in a browser and measures the face, the body, the effects, movement between frames and the things in its hand, the return to rest | 40 passed |
 | Integration | `npm run test:integration` | Real Postgres, Auth and Storage: every endpoint, RLS, approvals, quotas under load, roles, the audit trail, the model hub, creations and their originals, videos and the mark in their frames, character settings and family conversations, fast and deep search, reading tools, GitHub comments posted once, plans, credits and payments with a simulated provider, every administration section, notices, consent to promotions, files in an S3 bucket | 139 passed |
 | Web browser | `npm run test:e2e -w @whsto/web` | 29 full journeys, including administration, plans, the profile, Arabic on a phone and the mascot in 3D and reacting | 29 passed |
+| Web as static files | `SITE_BASE=/ai node apps/web/e2e/run.mjs` after `npm run build:site` | The same 29 journeys on the copy that lives inside another site | 29 passed |
 | Phone screens | `npm run test:e2e -w @whsto/mobile` | 17 journeys, administration, the profile, all Arabic pages and the mascot, in a phone-size browser limited to the Intl features of the phone engine | 17 passed |
 | Phone bundles | `npm run bundle:check -w @whsto/mobile` | JavaScript for Android and iOS | Builds |
 
