@@ -20,7 +20,10 @@ type Kind = Media['kind'];
 export type Row = Omit<Media, 'url' | 'poster'>;
 
 export interface Result {
+  /** For pictures and videos, without the mark; it stays private. Sound has no mark, so it is kept once. */
   original: Buffer;
+  /** For sound and subtitles, the finished file. */
+  file?: { data: Buffer; mime: string; ext: string; seconds: number };
   /** A model made it, which is written into the file. */
   ai: boolean;
   provider?: string;
@@ -85,9 +88,9 @@ export function createJobs(app: FastifyInstance) {
     try {
       const signal = AbortSignal.any([stopping.signal, AbortSignal.timeout(STALE_MS[kind] / 2)]);
       const made = await work({ ctx: { userId, task: kind, signal }, dir, heavy });
-      const copy = kind === 'video' ? { ...await heavy(() => exportVideo(made.original, made, dir, signal)) } : { ...await exportImage(made.original, made), seconds: null, poster: null };
+      const copy = made.file ? { ...made.file, width: null, height: null, poster: null } : kind === 'video' ? { ...await heavy(() => exportVideo(made.original, made, dir, signal)) } : { ...await exportImage(made.original, made), seconds: null, poster: null };
       const change = {
-        original_path: await store('originals', `${userId}/${id}`, made.original, 'application/octet-stream'),
+        original_path: made.file ? null : await store('originals', `${userId}/${id}`, made.original, 'application/octet-stream'),
         path: await store('media', `${userId}/${id}.${copy.ext}`, copy.data, copy.mime),
         poster_path: copy.poster ? await store('media', `${userId}/${id}.poster.jpg`, copy.poster, 'image/jpeg') : null,
         status: 'ready', provider: made.provider ?? null, model: made.model ?? null, mime: copy.mime, size_bytes: copy.data.length, width: copy.width, height: copy.height,

@@ -66,12 +66,12 @@ export async function buildApp(config: Config, overrides: { adapters?: Map<strin
 
   await app.register(async (v1) => {
     v1.get('/capabilities', async () => {
-      const [text, vision, stt, tts, search, image, image_edit, image_cutout, video, video_animate] = await Promise.all([
+      const [text, vision, stt, tts, search, image, image_edit, image_cutout, video, video_animate, subtitles] = await Promise.all([
         ai.can('text'), ai.can('text', { vision: true }), ai.can('stt'), ai.can('tts'), ai.can('search'),
         ai.can('image'), ai.can('image', { vision: true }), ai.can('image', { vision: true, transparent: true }),
-        ai.can('video'), ai.can('video', { vision: true }),
+        ai.can('video'), ai.can('video', { vision: true }), ai.can('stt', { timed: true }),
       ]);
-      return { text, vision, stt, tts, search, image, image_edit, image_cutout, video_tools: hasFfmpeg(), video: video && hasFfmpeg(), video_animate: video_animate && hasFfmpeg(), mock: ai.isMock };
+      return { text, vision, stt, tts, search, image, image_edit, image_cutout, audio_tools: hasFfmpeg(), subtitles: subtitles && hasFfmpeg(), video_tools: hasFfmpeg(), video: video && hasFfmpeg(), video_animate: video_animate && hasFfmpeg(), mock: ai.isMock };
     });
     await v1.register(async (secured) => {
       registerAuth(secured);

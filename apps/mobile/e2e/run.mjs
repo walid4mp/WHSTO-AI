@@ -88,7 +88,7 @@ const tests = {
     await shot(page, 'videos');
     await button(page, 'Create').click();
     await button(page, 'Slideshow').click();
-    await text(page, '2 seconds').waitFor({ timeout: 45_000 });
+    await text(page, 'Length: 2 s').waitFor({ timeout: 45_000 });
     await page.locator('video').waitFor({ state: 'attached' });
     await shot(page, 'video');
     await button(page, 'Delete').click();
@@ -97,6 +97,20 @@ const tests = {
     await page.getByRole('radio', { name: '💃 Dance' }).click();
     await fits(page, 'scene');
     await shot(page, 'scene');
+  },
+
+  async 'sound: reads a text aloud and offers it for a video'(page) {
+    await login(page);
+    await page.goto(`${WEB}/create`);
+    await page.getByRole('radio', { name: 'Sound' }).click();
+    await field(page, 'Text to read').fill('Welcome everybody');
+    await button(page, 'Create').click();
+    await button(page, 'Welcome everybody').click();
+    await button(page, 'Play').click({ timeout: 20_000 });
+    await fits(page, 'sound');
+    await shot(page, 'sound');
+    await button(page, 'Use in a video').click();
+    await page.getByRole('radio', { name: /Welcome everybody/, checked: true }).waitFor();
   },
 
   async 'administration and answer mode'(page) {

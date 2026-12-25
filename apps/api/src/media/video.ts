@@ -42,14 +42,14 @@ export const ffmpeg = (args: string[], signal: AbortSignal, input?: AsyncIterabl
   run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-filter_threads', '1', '-filter_complex_threads', '1', ...args], signal, input);
 const X264 = ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-threads', '1', '-bf', '0', '-x264-params', 'rc-lookahead=10'];
 const DRAFT = [...X264, '-preset', 'ultrafast', '-crf', '20', '-maxrate', '8M', '-bufsize', '16M'];
-const file = (path: string) => ['-protocol_whitelist', 'file,pipe', '-threads', '1', '-i', path];
+export const file = (path: string) => ['-protocol_whitelist', 'file,pipe', '-threads', '1', '-i', path];
 
-async function probe(path: string, signal: AbortSignal): Promise<Size & { seconds: number; sound: boolean }> {
+/** Size, length and whether there is sound. A size of zero means no picture. */
+export async function probe(path: string, signal: AbortSignal): Promise<Size & { seconds: number; sound: boolean }> {
   const { streams, format } = JSON.parse(await run('ffprobe', ['-v', 'error', '-protocol_whitelist', 'file', '-show_entries', 'stream=codec_type,width,height:format=duration', '-of', 'json', path], signal)) as
     { streams: { codec_type: string; width?: number; height?: number }[]; format: { duration?: string } };
   const video = streams.find((s) => s.codec_type === 'video');
-  if (!video?.width || !video.height) throw new Error('no picture in the video');
-  return { width: video.width, height: video.height, seconds: Number(format.duration ?? 0), sound: streams.some((s) => s.codec_type === 'audio') };
+  return { width: video?.width ?? 0, height: video?.height ?? 0, seconds: Number(format.duration ?? 0), sound: streams.some((s) => s.codec_type === 'audio') };
 }
 
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -130,9 +130,11 @@ export interface Montage {
   title: string;
   clips: AsyncIterable<Clip>;
   end: { title: string; call: string } | null;
+  /** Plays from the start, and fades out with the last picture. */
+  sound: Buffer | null;
 }
 /** Pictures that slowly move and videos, joined with fades, with words on top. */
-export async function montage({ size, seconds, title, clips, end }: Montage, dir: string, signal: AbortSignal): Promise<string> {
+export async function montage({ size, seconds, title, clips, end, sound }: Montage, dir: string, signal: AbortSignal): Promise<string> {
   const { width, height } = size;
   const large = { width: Math.round(width * 1.5 / 2) * 2, height: Math.round(height * 1.5 / 2) * 2 };
   const inputs: string[] = [];
@@ -180,8 +182,10 @@ export async function montage({ size, seconds, title, clips, end }: Montage, dir
     graph.push(`[${from}][c${i}]xfade=transition=fade:duration=${FADE}:offset=${at.toFixed(2)}[x${i}]`);
     from = `x${i}`;
   }
+  const total = lengths.reduce((a, b) => a + b, 0) - FADE * (lengths.length - 1);
+  if (sound) graph.push(`[${input(await still('sound.mp3', sound))}:a:0]apad,atrim=0:${total.toFixed(2)},afade=t=out:st=${Math.max(0, total - 1.2).toFixed(2)}:d=1.2[sound]`);
   const out = join(dir, 'draft.mp4');
-  await ffmpeg([...inputs, '-filter_complex', graph.join(';'), '-map', `[${from}]`, '-r', String(FPS), ...DRAFT, out], signal);
+  await ffmpeg([...inputs, '-filter_complex', graph.join(';'), '-map', `[${from}]`, ...(sound ? ['-map', '[sound]', '-c:a', 'aac', '-b:a', '160k'] : []), '-r', String(FPS), ...DRAFT, out], signal);
   return out;
 }
 
@@ -239,6 +243,7 @@ export async function exportVideo(original: Buffer, { ai, ratio }: { ai: boolean
   const source = join(dir, 'original.mp4');
   await writeFile(source, original);
   const { sound, ...was } = await probe(source, signal);
+  if (!was.width || !was.height) throw new Error('no picture in the video');
   // Services do not make every shape, and never need more than 720p here.
   const shape = ratio ? FRAMES[ratio] : was;
   const down = Math.min(1, 720 / Math.min(shape.width, shape.height));

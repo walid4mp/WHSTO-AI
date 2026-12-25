@@ -1,3 +1,6 @@
+import type { Voice } from '@whsto/core';
+import type { Line } from '../media/audio.ts';
+
 export type Part =
   | { type: 'text'; text: string }
   | { type: 'image'; mime: string; data: Buffer }
@@ -70,7 +73,10 @@ export interface ProviderAdapter {
   readonly transparent?: boolean;
   streamText?(model: string, request: TextRequest, usage: TokenUsage): AsyncGenerator<TextEvent>;
   transcribe?(model: string, audio: { data: Buffer; name: string; mime: string }, signal: AbortSignal): Promise<string>;
-  speak?(model: string, text: string, signal: AbortSignal): Promise<{ data: Buffer; mime: string }>;
+  /** Transcribes with the time of each line, for the models that can. */
+  timed?(model: string): boolean;
+  transcribeTimed?(model: string, audio: { data: Buffer; name: string; mime: string }, signal: AbortSignal): Promise<Line[]>;
+  speak?(model: string, text: string, voice: Voice, usage: TokenUsage, signal: AbortSignal): Promise<{ data: Buffer; mime: string }>;
   embed?(model: string, texts: string[], usage: TokenUsage, signal: AbortSignal): Promise<number[][]>;
   /** Text models the provider offers now, from its own list. */
   listModels?(signal: AbortSignal): Promise<ListedModel[]>;

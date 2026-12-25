@@ -6,7 +6,7 @@ Errors look like `{ "error": { "code": "usage_limit", "details": {} } }`. Codes 
 
 | Status | Codes |
 |---|---|
-| 400 | `validation`, `image_small` |
+| 400 | `validation`, `image_small`, `no_sound`, `no_speech` |
 | 401, 403 | `unauthorized`, `password`, `forbidden` (role too low), `suspended` |
 | 404, 409, 410 | `not_found`, `duplicate`, `action_changed`, `action_already_decided`, `action_expired`, `last_owner`, `media_not_ready` |
 | 413, 415 | `file_size`, `image_size`, `file_type` |
@@ -42,9 +42,11 @@ Errors look like `{ "error": { "code": "usage_limit", "details": {} } }`. Codes 
 | `POST /voice/speak` | Audio for up to 4,000 characters |
 | `GET /notifications`, `POST /notifications/read` | In-app notices |
 | `POST, DELETE /push-tokens` | Register or forget a phone |
-| `GET /media?kind=image\|video`, `GET /media/:id` | Creations with their state and a private link to the marked file |
+| `GET /media?kind=image\|video\|audio`, `GET /media/:id` | Creations with their state and a private link to the marked file |
 | `POST /media/images` | `generate`, `edit`, `variation`, `background`, `enlarge`. Answers 202; ask again until `status` is not `running` |
 | `POST /media/videos` | `montage` and `advert` (up to 10 clips), `character` (one of the 25 movements), and with a video model `animate` and `film`. 720p MP4 in 9:16, 16:9 or 1:1. Answers 202 |
+| `POST /media/audio` | `narrate`, `clean`, `trim`, `join`, `subtitles` (an SRT file). Answers 202 |
+| `POST /media/audio/upload` | Add a sound file, 25 MB and 30 minutes, multipart `file` |
 | `GET /media/:id/link?purpose=download\|share` | A link that saves, or one that works for 7 days |
 | `DELETE /media/:id` | Delete both copies |
 | `GET /usage` | Limits, use and reset times |

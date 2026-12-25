@@ -7,7 +7,7 @@ Features ask the router (`apps/api/src/ai/router.ts`) for a capability. The tabl
 | Text, images (`smart`) | `claude-opus-5-6` | `gpt-5.4` |
 | Titles, extraction (`fast`) | `claude-haiku-5-5` | `gpt-5.4-mini` |
 | Speech to text | `gpt-4o-mini-transcribe` | none |
-| Text to speech | `gpt-4o-mini-tts` | the device's own voice |
+| Text to speech | `gpt-4o-mini-tts` | `gemini-3.8-flash-tts` once approved, then the device's own voice |
 | Finding passages in long files | `text-embedding-3-small` | keyword matching |
 | Making films | none until approved | none |
 | Making pictures | none until approved | FLUX.2 klein, FLUX.1 schnell (Cloudflare), GPT Image |
@@ -39,6 +39,14 @@ Slideshows, adverts and character scenes are made on the server with FFmpeg, whi
 `film` (from words) and `animate` (from a picture) use `gemini-omni-1.2-flash` with the `GEMINI_API_KEY` you already have, once approved. **It is paid: Google has no free plan for video.** Google announced about $0.07 a second at 720p; copy the exact output price per million tokens from its price page, or the budget will be wrong. **It has not been called for real.** The adapter follows the types in Google's package, but not every detail of a film request is described there, `duration` above all.
 
 OpenAI's video service is left out because its own package says it closed in September 2026.
+
+## Sound
+
+Reading aloud, in the studio and in voice conversation, uses `gemini-3.8-flash-tts` with your `GEMINI_API_KEY` once approved. Articles list it as free on the free plan; Google's own page could not be opened from the build machine, and the free limits appear only in Google AI Studio. **It has not been called for real.** Google requires a paid plan for apps offered in the EEA, the UK and Switzerland. Without it, the apps speak with the device's own voice.
+
+Subtitles need a Whisper model, such as Groq's, which is already approved. Asking it for times has not been tried on the real service. Cleaning, cutting and joining use FFmpeg only.
+
+Voices are ready-made. Nothing here copies a person's voice.
 
 ## Free plans
 

@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import sharp from 'sharp';
+import { wav } from '../../media/audio.ts';
 import { ffmpegBytes } from '../../media/video.ts';
 import { AiError, type ProviderAdapter } from '../types.ts';
 
@@ -79,6 +80,20 @@ export function createMock(): ProviderAdapter {
       if (prompt.includes('simulate-refusal')) throw new AiError('ai_refused');
       const size = ratio === '9:16' ? '720x1280' : '1280x720';
       return ffmpegBytes(['-f', 'lavfi', '-i', `${image ? 'color=c=0x8f7bff:' : 'testsrc='}s=${size}:r=24:d=${seconds}`, '-f', 'lavfi', '-i', `sine=d=${seconds}`, '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac'], signal);
+    },
+
+    timed: () => true,
+    async transcribeTimed() {
+      return [{ start: 0, end: 1.2, text: 'Simulated first line' }, { start: 1.2, end: 2.5, text: 'سطر ثانٍ' }];
+    },
+    /** A quiet tone, so nobody takes it for a voice. */
+    async speak(_model, text, _voice, _usage, signal) {
+      if (text.includes('simulate-fail')) throw new Error('Simulated provider failure');
+      signal.throwIfAborted();
+      const rate = 24000;
+      const samples = Buffer.alloc(rate * 2 * Math.min(8, Math.max(1, Math.round(text.length / 15))));
+      for (let i = 0; i < samples.length / 2; i++) samples.writeInt16LE(Math.round(Math.sin((i / rate) * 440 * 2 * Math.PI) * 2500), i * 2);
+      return { data: wav(samples, rate), mime: 'audio/wav' };
     },
 
     async transcribe() {

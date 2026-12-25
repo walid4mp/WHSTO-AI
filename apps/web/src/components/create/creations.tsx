@@ -1,5 +1,5 @@
 'use client';
-import { Clapperboard, Download, Play, Share2, Trash2 } from 'lucide-react';
+import { AudioLines, Captions, Clapperboard, Download, Play, Share2, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { formatMoment, type Media } from '@whsto/core';
 import { mediaLink, useApi, useDeleteMedia, useMedia } from '@whsto/core/react';
@@ -21,7 +21,7 @@ export function Creations({ kind, onUse, onVideo }: { kind: Media['kind']; onUse
           {media.items.map((m) => (
             <li key={m.id}>
               <button type="button" onClick={() => setOpen(m.id)} aria-label={m.prompt || t(`create.${m.tool}` as 'create.edit')}>
-                {m.url ? <><img className={m.mime === 'image/png' ? 'clear-back' : undefined} src={m.poster ?? m.url} alt="" loading="lazy" />{m.kind === 'video' ? <span className="play"><Play size={16} fill="currentColor" aria-hidden="true" /></span> : null}</>
+                {m.url && m.kind === 'audio' ? <span className="state">{m.tool === 'subtitles' ? <Captions size={26} aria-hidden="true" /> : <AudioLines size={26} aria-hidden="true" />}<span dir="auto">{(m.prompt || t(`create.${m.tool}` as 'create.edit')).slice(0, 60)}</span></span> : m.url ? <><img className={m.mime === 'image/png' ? 'clear-back' : undefined} src={m.poster ?? m.url} alt="" loading="lazy" />{m.kind === 'video' ? <span className="play"><Play size={16} fill="currentColor" aria-hidden="true" /></span> : null}</>
                   : <span className="state">{m.status === 'running' ? <><ThinkingArc label={t('create.running')} /></> : t('create.failed')}</span>}
               </button>
             </li>
@@ -32,7 +32,7 @@ export function Creations({ kind, onUse, onVideo }: { kind: Media['kind']; onUse
       {media.hasNextPage ? <Button busy={media.isFetchingNextPage} onClick={() => void media.fetchNextPage()}>{t('common.load_more')}</Button> : null}
       {shown ? <Creation media={shown} onClose={() => setOpen(null)}
         onUse={shown.kind === 'image' ? () => { onUse(shown); setOpen(null); } : undefined}
-        onVideo={onVideo ? () => { onVideo(shown); setOpen(null); } : undefined} /> : null}
+        onVideo={onVideo && shown.tool !== 'subtitles' ? () => { onVideo(shown); setOpen(null); } : undefined} /> : null}
     </section>
   );
 }
@@ -66,7 +66,7 @@ function Creation({ media: m, onClose, onUse, onVideo }: { media: Media; onClose
   };
   return (
     <Dialog wide title={t(`create.${m.tool}` as 'create.edit')} onClose={onClose}>
-      {m.url && m.kind === 'video' ? <div className="creation"><video src={m.url} poster={m.poster ?? undefined} controls playsInline preload="metadata" aria-label={m.prompt || t(`create.${m.tool}` as 'create.edit')} /></div> : m.url ? <div className="creation"><img className={m.mime === 'image/png' ? 'clear-back' : undefined} src={m.url} alt={m.prompt} /></div>
+      {m.url && m.kind === 'audio' ? (typeof m.options.text === 'string' ? <p className="transcript" dir="auto">{m.options.text}</p> : <audio src={m.url} controls preload="metadata" aria-label={m.prompt || t(`create.${m.tool}` as 'create.edit')} />) : m.url && m.kind === 'video' ? <div className="creation"><video src={m.url} poster={m.poster ?? undefined} controls playsInline preload="metadata" aria-label={m.prompt || t(`create.${m.tool}` as 'create.edit')} /></div> : m.url ? <div className="creation"><img className={m.mime === 'image/png' ? 'clear-back' : undefined} src={m.url} alt={m.prompt} /></div>
         : m.status === 'running' ? <p role="status">{t('create.running')}</p> : <ErrorState error={{ code: m.error_code }} />}
       {m.prompt ? <p dir="auto">{m.prompt}</p> : null}
       <p className="tag">{formatMoment(m.created_at, locale)}

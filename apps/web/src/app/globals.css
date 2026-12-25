@@ -390,6 +390,10 @@
   .clips img, .clips .blank { inline-size: 56px; block-size: 56px; object-fit: cover; border-radius: var(--radius-md); background: var(--surface); }
   .gallery button { position: relative; }
   .gallery .play { position: absolute; inset: auto auto 10px 10px; display: grid; place-content: center; inline-size: 34px; block-size: 34px; border-radius: 50%; background: rgb(10 11 30 / .72); color: #fff; }
+  .creation + audio, dialog audio { inline-size: 100%; }
+  .transcript { white-space: pre-line; max-block-size: 40dvh; overflow: auto; }
+  .clips.sounds li { grid-template-columns: 1fr auto; }
+  .times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .create-kind { margin-block-end: 24px; }
   .creation img, .creation video { display: block; margin-inline: auto; max-inline-size: 100%; max-block-size: 58dvh; border-radius: var(--radius-md); }
   .clear-back { background: repeating-conic-gradient(var(--line) 0 25%, var(--bg) 0 50%) 0 0 / 22px 22px; }

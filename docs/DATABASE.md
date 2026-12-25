@@ -13,6 +13,7 @@ Postgres on Supabase. Migrations are in `supabase/migrations`; apply them with `
 | `…08_model_hub` | What each model is and costs, and who approved it |
 | `…09_media` | Creations, their storage, image models |
 | `…10_video` | Stills for videos, a video model |
+| `…11_audio` | A free voice |
 
 ## Tables
 
@@ -26,7 +27,7 @@ Postgres on Supabase. Migrations are in `supabase/migrations`; apply them with `
 | `notifications` | In-app notices | Read; mark as read |
 | `push_tokens` | Phones to notify | None |
 | `action_proposals`, `action_approvals`, `action_logs` | Proposal, decision, audit trail | Read |
-| `media` | Pictures and videos people made. The path of the unmarked original is hidden by a column grant | Read, own rows |
+| `media` | Pictures, videos and sounds people made. The path of the unmarked original is hidden by a column grant | Read, own rows |
 | `user_access`, `audit_logs` | Roles and suspensions; who changed what | None |
 | `usage_records` | One row per model call: tokens, cost, latency, outcome | Read |
 | `usage_limits`, `user_usage_limits`, `usage_counters` | Defaults, per-person overrides, current use | Read |

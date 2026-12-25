@@ -316,9 +316,10 @@ describe('studio, search and voice', () => {
     expect(events[0]!.type).toBe('sources');
     expect(events.some((e) => e.type === 'delta')).toBe(true);
   });
-  it('reports missing speech output, transcribes audio and refuses other data', async () => {
-    expect((await user.json('GET', '/v1/capabilities')).body).toMatchObject({ stt: true, tts: false, mock: true });
-    expect((await user.json('POST', '/v1/voice/speak', { text: 'hi' })).status).toBe(503);
+  it('speaks, transcribes audio and refuses other data', async () => {
+    expect((await user.json('GET', '/v1/capabilities')).body).toMatchObject({ stt: true, tts: true, mock: true });
+    const spoken = await user.call('POST', '/v1/voice/speak', { text: 'hi' });
+    expect([spoken.status, spoken.headers.get('content-type')]).toEqual([200, 'audio/wav']);
     const wav = Buffer.concat([Buffer.from('RIFF\x24\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x80\x3e\0\0\x02\0\x10\0data\0\0\0\0', 'latin1')]);
     const form = (data: BlobPart) => { const f = new FormData(); f.append('file', new Blob([data]), 'a.wav'); return f; };
     expect((await user.json('POST', '/v1/voice/transcribe', form(wav))).body.text).toBe('Simulated transcription');
@@ -341,10 +342,10 @@ describe('rate limits', () => {
   it('slows one user down without affecting another', async () => {
     const [busy, calm] = [await createUser(url), await createUser(url)];
     const statuses = [];
-    for (let i = 0; i < 21; i++) statuses.push((await busy.json('POST', '/v1/voice/speak', { text: 'hi' })).status);
-    expect(statuses.slice(0, 20).every((s) => s === 503)).toBe(true);
+    for (let i = 0; i < 21; i++) statuses.push((await busy.call('POST', '/v1/voice/speak', { text: 'hi' })).status);
+    expect(statuses.slice(0, 20).every((s) => s === 200)).toBe(true);
     expect(statuses[20]).toBe(429);
-    expect((await calm.json('POST', '/v1/voice/speak', { text: 'hi' })).status).toBe(503);
+    expect((await calm.call('POST', '/v1/voice/speak', { text: 'hi' })).status).toBe(200);
   });
 });
 

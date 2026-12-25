@@ -1,8 +1,8 @@
 'use client';
 import { ArrowUp, ImagePlus, Sparkles, X } from 'lucide-react';
 import { useRef } from 'react';
-import { CHARACTER_MOVES, MAX_CAPTION, MAX_PROMPT, REACTIONS, reactionEmoji, VIDEO_RATIOS } from '@whsto/core';
-import { useUploadFile, type useVideoForm } from '@whsto/core/react';
+import { CHARACTER_MOVES, MAX_CAPTION, MAX_PROMPT, REACTIONS, reactionEmoji, soundName, VIDEO_RATIOS } from '@whsto/core';
+import { useSounds, useUploadFile, type useVideoForm } from '@whsto/core/react';
 import { useDrop } from '@/components/composer';
 import { Button, Field, IconButton, Segmented, useToast } from '@/components/ui';
 import { prepareFile } from '@/lib/browser';
@@ -13,6 +13,7 @@ export function VideoForm({ video }: { video: ReturnType<typeof useVideoForm> })
   const toast = useToast();
   const { form, set, uses, tool } = video;
   const upload = useUploadFile();
+  const sounds = useSounds();
   const picker = useRef<HTMLInputElement>(null);
   const choose = async (files: FileList | File[]) => {
     try {
@@ -60,6 +61,7 @@ export function VideoForm({ video }: { video: ReturnType<typeof useVideoForm> })
       {uses.title ? <Field label={t('create.video_title')}><input className="input" dir={form.title ? 'auto' : undefined} maxLength={MAX_CAPTION} value={form.title} onChange={(e) => set({ title: e.target.value })} /></Field> : null}
       {uses.call ? <Field label={t('create.call')}><input className="input" dir={form.call ? 'auto' : undefined} maxLength={MAX_CAPTION} value={form.call} onChange={(e) => set({ call: e.target.value })} /></Field> : null}
       {tool === 'advert' ? <p className="field-hint">{t('create.advert_hint')}</p> : null}
+      {uses.title && sounds.length ? <Field label={t('create.soundtrack')}><select className="input" value={form.sound ?? ''} onChange={(e) => set({ sound: e.target.value || null })}><option value="">{t('create.silent')}</option>{sounds.map((m) => <option key={m.id} value={m.id}>{soundName(m, t(`create.${m.tool}` as 'create.edit'))}</option>)}</select></Field> : null}
       <Segmented label={t('create.ratio')} value={form.ratio} onChange={(ratio) => set({ ratio })} options={VIDEO_RATIOS.map((x) => ({ value: x, label: `\u2066${x}\u2069` }))} />
       <Field label={t(uses.captions ? 'create.seconds_each' : 'create.seconds')}><select className="input" value={form.seconds} onChange={(e) => set({ seconds: Number(e.target.value) })}>{video.lengths.map((x) => <option key={x} value={x}>{x}</option>)}</select></Field>
       <Button type="submit" variant="primary" icon={Sparkles} disabled={!video.ready || upload.isPending} busy={video.busy}>{t('create.start')}</Button>

@@ -17,6 +17,10 @@ export interface Capabilities {
   image: boolean;
   image_edit: boolean;
   image_cutout: boolean;
+  /** Cleaning, cutting and joining sound, which need no model. */
+  audio_tools: boolean;
+  /** Transcripts with times. */
+  subtitles: boolean;
   /** Montage, adverts and character scenes, which need no model. */
   video_tools: boolean;
   /** Films from words, and pictures brought to life. */

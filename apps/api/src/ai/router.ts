@@ -1,10 +1,13 @@
 import type { FastifyBaseLogger } from 'fastify';
+import type { Voice } from '@whsto/core';
+import type { Line } from '../media/audio.ts';
 import type { Config } from '../config.ts';
 import { ok, type Db } from '../db.ts';
 import { AppError } from '../errors.ts';
 import { createAnthropic } from './providers/anthropic.ts';
 import { createCloudflare } from './providers/cloudflare.ts';
 import { createGeminiVideo } from './providers/gemini-video.ts';
+import { createGeminiVoice } from './providers/gemini-voice.ts';
 import { createMock } from './providers/mock.ts';
 import { createOpenAi } from './providers/openai.ts';
 import { createTavily } from './providers/tavily.ts';
@@ -31,6 +34,7 @@ export function createAdapters(config: Config): Map<string, ProviderAdapter> {
       adapters.push({
         ...createOpenAi(config.GEMINI_API_KEY, { id: 'gemini', baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/', ...free, effort: true }),
         video: createGeminiVideo(config.GEMINI_API_KEY),
+        speak: createGeminiVoice(config.GEMINI_API_KEY),
       });
     }
     if (config.GROQ_API_KEY) {
@@ -57,11 +61,11 @@ const mockRoute = (capability: Capability, tier: Route['tier']): Route => ({
   inputUsd: 0, outputUsd: 0, cachedUsd: 0, unitUsd: 0, billing: 'free', strengths: [],
 });
 export const mockCatalog: Route[] = [
-  mockRoute('text', 'smart'), mockRoute('text', 'fast'), mockRoute('stt', 'smart'), mockRoute('search', 'smart'), mockRoute('image', 'smart'), mockRoute('video', 'smart'),
+  mockRoute('text', 'smart'), mockRoute('text', 'fast'), mockRoute('stt', 'smart'), mockRoute('tts', 'smart'), mockRoute('search', 'smart'), mockRoute('image', 'smart'), mockRoute('video', 'smart'),
 ];
 
 export interface CallContext { userId: string; task: string; signal: AbortSignal }
-interface Needs { strength?: string; tier?: Route['tier']; vision?: boolean; pdf?: boolean; transparent?: boolean }
+interface Needs { strength?: string; tier?: Route['tier']; vision?: boolean; pdf?: boolean; transparent?: boolean; timed?: boolean }
 
 export function costOf(route: Route, usage: TokenUsage): number {
   return (usage.input * route.inputUsd + usage.output * route.outputUsd + usage.cached * route.cachedUsd) / 1e6 + route.unitUsd;
@@ -155,7 +159,7 @@ export class AiRouter {
     const usable = (await this.loadCatalog()).filter((r) => {
       const adapter = this.adapters.get(r.provider);
       return r.capability === capability && !!METHODS[capability] && !!adapter?.[METHODS[capability]] &&
-        (!needs.vision || r.vision) && (!needs.pdf || !!adapter.nativePdf) && (!needs.transparent || !!adapter.transparent);
+        (!needs.vision || r.vision) && (!needs.pdf || !!adapter.nativePdf) && (!needs.transparent || !!adapter.transparent) && (!needs.timed || !!adapter.timed?.(r.model));
     }).sort((a, b) => a.priority - b.priority);
     if (!needs.tier) return usable;
     return [...usable.filter((r) => r.tier === needs.tier), ...usable.filter((r) => r.tier !== needs.tier)];
@@ -284,8 +288,11 @@ export class AiRouter {
   video(call: VideoCall, ctx: CallContext): Promise<{ data: Buffer; route: Route }> {
     return this.once('video', ctx, async (a, r, u) => ({ data: await a.video!(r.model, call, u, ctx.signal), route: r }), { vision: call.image !== null });
   }
-  speak(text: string, ctx: CallContext) {
-    return this.once('tts', ctx, (a, r) => a.speak!(r.model, text, ctx.signal));
+  subtitles(audio: { data: Buffer; name: string; mime: string }, ctx: CallContext): Promise<{ lines: Line[]; route: Route }> {
+    return this.once('stt', ctx, async (a, r) => ({ lines: await a.transcribeTimed!(r.model, audio, ctx.signal), route: r }), { timed: true });
+  }
+  speak(text: string, voice: Voice, ctx: CallContext): Promise<{ data: Buffer; mime: string; route: Route }> {
+    return this.once('tts', ctx, async (a, r, u) => ({ ...await a.speak!(r.model, text, voice, u, ctx.signal), route: r }));
   }
   embed(texts: string[], ctx: CallContext): Promise<number[][]> {
     return this.once('embeddings', ctx, (a, r, u) => a.embed!(r.model, texts, u, ctx.signal));

@@ -67,3 +67,5 @@ export { default as WandSparkles } from 'lucide-react-native/icons/wand-sparkles
 export { default as Share2 } from 'lucide-react-native/icons/share-2';
 export { default as X } from 'lucide-react-native/icons/x';
 export { default as Minimize2 } from 'lucide-react-native/icons/minimize-2';
+export { default as AudioLines } from 'lucide-react-native/icons/audio-lines';
+export { default as Captions } from 'lucide-react-native/icons/captions';

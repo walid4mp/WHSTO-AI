@@ -8,7 +8,7 @@ import type {
   AdminModels, AdminOverview, AdminSettings, AdminUser, AdminUserDetail, AuditEntry, Mode, ModelTest, ModelUpdate, Role,
 } from './admin.ts';
 import { ApiError } from './api.ts';
-import { MAX_CLIPS, type CharacterMove, type ImageRequest, type ImageStyle, type ImageTool, type Media, type Ratio, type VideoRatio, type VideoRequest, type VideoTool } from './media.ts';
+import { MAX_CLIPS, type AudioRequest, type AudioTool, type CharacterMove, type ImageRequest, type ImageStyle, type ImageTool, type Media, type Ratio, type VideoRatio, type VideoRequest, type VideoTool, type Voice } from './media.ts';
 import { uuid } from './format.ts';
 import { reactionIn, reactionInAnswer, type ReactionId } from './reactions.ts';
 import type {
@@ -75,6 +75,8 @@ export function useActionLogs(id: string, enabled: boolean) {
 export const useMedia = (kind: Media['kind']) => usePaged<Media>(['media', kind], `/v1/media?kind=${kind}`, (items) => items.some((m) => m.status === 'running') && 2500);
 export const useCreateImage = () => useSend((api, body: ImageRequest) => api.post<Media>('/v1/media/images', body), ['media', 'usage']);
 export const useCreateVideo = () => useSend((api, body: VideoRequest) => api.post<Media>('/v1/media/videos', body), ['media', 'usage']);
+export const useCreateAudio = () => useSend((api, body: AudioRequest) => api.post<Media>('/v1/media/audio', body), ['media', 'usage']);
+export const useAddSound = () => useSend((api, file: Upload) => api.post<Media>('/v1/media/audio/upload', uploadForm(file)), ['media']);
 export const useDeleteMedia = () => useSend((api, id: string) => api.del(`/v1/media/${id}`), ['media']);
 export const mediaLink = (api: Api, id: string, purpose: 'download' | 'share') => api.get<{ url: string; mime: string }>(`/v1/media/${id}/link?purpose=${purpose}`);
 
@@ -105,7 +107,7 @@ export function useVideoForm() {
   const { data: can } = useCapabilities();
   const create = useCreateVideo();
   const [form, setForm] = useState({
-    tool: null as VideoTool | null, prompt: '', title: '', call: '', ratio: '9:16' as VideoRatio, seconds: 4, clips: [] as VideoClip[], move: 'greet' as CharacterMove,
+    tool: null as VideoTool | null, prompt: '', title: '', call: '', ratio: '9:16' as VideoRatio, seconds: 4, clips: [] as VideoClip[], sound: null as string | null, move: 'greet' as CharacterMove,
   });
   const tools: VideoTool[] = [
     ...(can?.video_tools ? ['montage', 'advert', 'character'] as const : []), ...(can?.video_animate ? ['animate'] as const : []), ...(can?.video ? ['film'] as const : []),
@@ -122,7 +124,7 @@ export function useVideoForm() {
   const setClips = (change: (clips: VideoClip[]) => VideoClip[]) => setForm((f) => ({ ...f, clips: change(f.clips).slice(0, MAX_CLIPS) }));
   const start = () => create.mutateAsync({
     tool, prompt: uses.prompt ? prompt : '', ratio: form.ratio, seconds, title: uses.title ? form.title.trim() : '', call: uses.call ? form.call.trim() : '',
-    clips: clips.map(({ from, id, text }) => ({ from, id, text: uses.captions ? text.trim() : '' })), move: uses.move ? form.move : null,
+    clips: clips.map(({ from, id, text }) => ({ from, id, text: uses.captions ? text.trim() : '' })), move: uses.move ? form.move : null, sound: uses.title ? form.sound : null,
   });
   return {
     can, tools, tool, uses, lengths, form: { ...form, seconds, clips }, set, ready, busy: create.isPending, start,
@@ -131,6 +133,26 @@ export function useVideoForm() {
     remove: (at: number) => setClips((all) => all.filter((_, i) => i !== at)),
     earlier: (at: number) => setClips((all) => all.map((c, i) => (i === at - 1 ? all[at]! : i === at ? all[at - 1]! : c))),
   };
+}
+
+/** Sounds that can be worked on or put under a video. */
+export const useSounds = () => useMedia('audio').items.filter((m) => m.status === 'ready' && m.tool !== 'subtitles');
+/** The sound form, the same on the web and the phone. */
+export function useAudioForm() {
+  const { data: can } = useCapabilities();
+  const create = useCreateAudio();
+  const sounds = useSounds();
+  const videos = useMedia('video').items.filter((m) => m.status === 'ready');
+  const [form, setForm] = useState({ tool: null as AudioTool | null, prompt: '', voice: 'warm' as Voice, sources: [] as string[], start: '0', end: '' });
+  const tools: AudioTool[] = [...(can?.tts && can.audio_tools ? ['narrate'] as const : []), ...(can?.audio_tools ? ['clean', 'trim', 'join'] as const : []), ...(can?.subtitles ? ['subtitles'] as const : [])];
+  const tool = form.tool && tools.includes(form.tool) ? form.tool : tools[0] ?? 'clean';
+  const choices = tool === 'subtitles' ? [...sounds, ...videos] : sounds;
+  const uses = { words: tool === 'narrate', source: tool !== 'narrate', many: tool === 'join', times: tool === 'trim' };
+  const sources = uses.source ? form.sources.filter((id) => choices.some((c) => c.id === id)).slice(0, uses.many ? MAX_CLIPS : 1) : [];
+  const [start, end] = [Number(form.start.replace(',', '.')), Number(form.end.replace(',', '.'))];
+  const ready = tools.length > 0 && !create.isPending && (uses.words ? form.prompt.trim().length > 0 : sources.length >= (uses.many ? 2 : 1)) && (!uses.times || end - start >= 0.5);
+  const send = () => create.mutateAsync({ tool, prompt: uses.words ? form.prompt.trim() : '', voice: form.voice, sources, ...(uses.times ? { start, end } : {}) });
+  return { can, tools, tool, uses, choices, form: { ...form, sources }, set: (change: Partial<typeof form>) => setForm((f) => ({ ...f, ...change })), ready, busy: create.isPending, start: send };
 }
 
 // ───────── Administration ─────────

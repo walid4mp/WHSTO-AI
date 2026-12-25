@@ -206,7 +206,7 @@ const tests = {
     await main.getByRole('button', { name: 'Slideshow' }).locator('img').waitFor({ timeout: 45_000 });
     await main.getByRole('button', { name: 'Slideshow' }).click();
     const dialog = page.getByRole('dialog').first();
-    await dialog.getByText('4 seconds').waitFor();
+    await dialog.getByText('Length: 4 s').waitFor();
     // It really plays under the page's security policy.
     await dialog.locator('video').evaluate((v) => { v.muted = true; return v.play(); });
     await page.waitForFunction(() => document.querySelector('dialog video').currentTime > 0.2);
@@ -220,6 +220,43 @@ const tests = {
     await main.getByRole('button', { name: 'Create', exact: true }).click();
     await main.getByRole('button', { name: 'A small bakery' }).locator('img').waitFor({ timeout: 45_000 });
     await main.getByRole('button', { name: 'Happy birthday' }).locator('img').waitFor({ timeout: 45_000 });
+  },
+
+  async 'sound: read aloud, added, joined, written down, and put under a video'({ page }) {
+    await signedIn(page);
+    await page.goto(`${WEB}/create`);
+    const main = page.getByRole('main');
+    const go = () => main.getByRole('button', { name: 'Create', exact: true }).click();
+    await main.getByText('Sound', { exact: true }).click();
+    await main.getByLabel('Text to read').fill('Welcome to our small show');
+    await main.getByLabel('Voice').selectOption('calm');
+    await go();
+    const told = main.getByRole('button', { name: 'Welcome to our small show' });
+    await told.locator('svg').waitFor({ timeout: 20_000 });
+    await told.click();
+    const dialog = page.getByRole('dialog').first();
+    await dialog.locator('audio').evaluate((a) => { a.muted = true; return a.play(); });
+    await page.waitForFunction(() => document.querySelector('dialog audio').currentTime > 0.1);
+    const sound = Buffer.from(await (await fetch(await dialog.locator('audio').getAttribute('src'))).arrayBuffer());
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await main.getByText('Join', { exact: true }).click();
+    await main.getByTestId('sound-input').setInputFiles({ name: 'my song.mp3', mimeType: 'audio/mpeg', buffer: sound });
+    await main.getByRole('button', { name: 'my song.mp3' }).locator('svg').waitFor({ timeout: 20_000 });
+    for (const label of ['Sound', 'Next sound']) {
+      const pick = main.getByLabel(label, { exact: true }).and(main.locator('select'));
+      await pick.selectOption({ index: label === 'Sound' ? 1 : 2 });
+    }
+    await go();
+    await main.getByRole('button', { name: 'Join', exact: true }).locator('svg').waitFor({ timeout: 20_000 });
+    await main.getByText('Subtitles', { exact: true }).click();
+    await main.locator('form select').selectOption({ index: 1 });
+    await go();
+    await main.getByRole('button', { name: 'Subtitles' }).click({ timeout: 20_000 });
+    await dialog.getByText('Simulated first line').waitFor({ timeout: 20_000 });
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await told.click();
+    await dialog.getByRole('button', { name: 'Use in a video' }).click();
+    assert.match(await main.getByLabel('Sound under the video').locator('option:checked').textContent(), /Welcome to our/);
   },
 
   async 'answer mode: chosen once, sent with each message, kept'({ page }) {

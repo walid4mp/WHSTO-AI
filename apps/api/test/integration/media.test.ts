@@ -156,6 +156,47 @@ describe('image studio (simulated model)', () => {
     expect((await admin.storage.from('media').list(maker.id)).data!.some((f) => f.name.startsWith(scene.id))).toBe(false);
   }, 90_000);
 
+  it('makes sound: reads aloud, adds, cuts, joins, cleans, writes subtitles, and plays under a video', async () => {
+    const maker = await createUser(url);
+    const audio = (body: object) => maker.json('POST', '/v1/media/audio', body);
+    const told = await finished(maker, (await audio({ tool: 'narrate', prompt: 'مرحباً بكم في عالمنا الجميل اليوم', voice: 'calm' })).body.id, 200);
+    expect(told).toMatchObject({ status: 'ready', kind: 'audio', mime: 'audio/mpeg', provider: 'mock', width: null });
+    expect(Number(told.seconds)).toBeCloseTo(2, 0);
+    const before = await used(maker);
+    const form = new FormData();
+    form.append('name', 'my song.wav');
+    form.append('file', new Blob([new Uint8Array(await (await fetch(told.url!)).arrayBuffer())]), 'x.mp3');
+    const sent = await fetch(`${url}/v1/media/audio/upload`, { method: 'POST', body: form, headers: { authorization: `Bearer ${maker.token}` } });
+    expect(sent.status).toBe(202);
+    const added = await finished(maker, ((await sent.json()) as Media).id, 200);
+    expect(added).toMatchObject({ status: 'ready', tool: 'added', prompt: 'my song.wav' });
+    const [joined, cut, cleaned] = await Promise.all([
+      audio({ tool: 'join', sources: [told.id, added.id] }), audio({ tool: 'trim', sources: [told.id], start: 0.5, end: 1.5 }), audio({ tool: 'clean', sources: [added.id] }),
+    ]);
+    expect(Number((await finished(maker, joined.body.id, 200)).seconds)).toBeCloseTo(4, 0);
+    expect(Number((await finished(maker, cut.body.id, 200)).seconds)).toBeCloseTo(1, 0);
+    expect((await finished(maker, cleaned.body.id, 200)).status).toBe('ready');
+    expect(await used(maker)).toBe(before);
+    const lines = await finished(maker, (await audio({ tool: 'subtitles', sources: [told.id] })).body.id, 200);
+    expect(lines).toMatchObject({ status: 'ready', mime: 'application/x-subrip', options: { text: 'Simulated first line\nسطر ثانٍ' } });
+    expect(await (await fetch(lines.url!)).text()).toBe('1\n00:00:00,000 --> 00:00:01,200\nSimulated first line\n\n2\n00:00:01,200 --> 00:00:02,500\nسطر ثانٍ\n');
+    const picture = await maker.upload('p.png', new Uint8Array(await sharp({ create: { width: 640, height: 360, channels: 3, background: '#38a' } }).png().toBuffer()));
+    const clips = [{ from: 'file', id: picture.body.id }];
+    const film = await finished(maker, (await maker.json('POST', '/v1/media/videos', { tool: 'montage', clips, seconds: 3, sound: told.id })).body.id, 400);
+    expect(film.status).toBe('ready');
+    const again = await finished(maker, (await audio({ tool: 'subtitles', sources: [film.id] })).body.id, 200);
+    expect(again.status).toBe('ready');
+    const silent = await finished(maker, (await maker.json('POST', '/v1/media/videos', { tool: 'montage', clips, seconds: 2 })).body.id, 400);
+    expect(await finished(maker, (await audio({ tool: 'subtitles', sources: [silent.id] })).body.id, 200)).toMatchObject({ status: 'failed', error_code: 'no_sound' });
+
+    expect((await user.json('POST', '/v1/media/audio', { tool: 'clean', sources: [told.id] })).status).toBe(404);
+    expect((await audio({ tool: 'clean', sources: [lines.id] })).status).toBe(404);
+    for (const body of [{ tool: 'narrate' }, { tool: 'narrate', prompt: 'x', voice: 'a real person' }, { tool: 'join', sources: [told.id] }, { tool: 'trim', sources: [told.id], start: 2, end: 1 }]) expect((await audio(body)).status).toBe(400);
+    const bad = new FormData();
+    bad.append('file', new Blob(['not sound at all']), 'x.mp3');
+    expect((await fetch(`${url}/v1/media/audio/upload`, { method: 'POST', body: bad, headers: { authorization: `Bearer ${maker.token}` } })).status).toBe(415);
+  }, 60_000);
+
   it('lists, saves under a name, deletes, and is part of export and account deletion', async () => {
     const list = await user.json('GET', '/v1/media?kind=image');
     expect(list.body.items.length).toBeGreaterThan(5);

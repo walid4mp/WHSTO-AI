@@ -30,7 +30,7 @@ export async function voiceRoutes(app: FastifyInstance) {
     if (!await ai.can('tts')) throw new AppError(503, 'ai_unavailable');
     await consume(app, request.user.id, 'voice');
     try {
-      const audio = await ai.speak(text, callContext(request, reply, 'speak'));
+      const audio = await ai.speak(text, 'warm', callContext(request, reply, 'speak'));
       return await reply.type(audio.mime).send(audio.data);
     } catch (error) {
       await release(app, request.user.id, 'voice');

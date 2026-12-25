@@ -105,7 +105,7 @@ export function useSpeaker(api: Api, serverVoice: boolean, locale: Locale) {
     try {
       if (serverVoice && Platform.OS !== 'web') {
         const response = await api.raw('POST', '/v1/voice/speak', { text }, abort.signal);
-        const file = new File(Paths.cache, `speech-${Date.now()}.mp3`);
+        const file = new File(Paths.cache, `speech-${Date.now()}.${response.headers.get('content-type')?.includes('wav') ? 'wav' : 'mp3'}`);
         file.write(new Uint8Array(await response.arrayBuffer()));
         const player = createAudioPlayer(file.uri);
         player.addListener('playbackStatusUpdate', (status) => { if (status.didJustFinish) done(); });

@@ -148,8 +148,16 @@ export function createOpenAi(apiKey: string, { id = 'openai', baseURL, retries =
       return result.text;
     },
 
-    async speak(model, text, signal) {
-      const response = await client.audio.speech.create({ model, voice: 'alloy', input: text, response_format: 'mp3' }, { signal });
+    // Only the Whisper models give times.
+    timed: (model) => model.includes('whisper'),
+    async transcribeTimed(model, audio, signal) {
+      const file = await toFile(audio.data, audio.name, { type: audio.mime });
+      const result = await client.audio.transcriptions.create({ model, file, response_format: 'verbose_json', timestamp_granularities: ['segment'] }, { signal });
+      return (result.segments ?? []).map(({ start, end, text }) => ({ start, end, text }));
+    },
+
+    async speak(model, text, voice, _usage, signal) {
+      const response = await client.audio.speech.create({ model, voice: ({ warm: 'coral', bright: 'nova', calm: 'sage', deep: 'onyx' } as const)[voice], input: text, response_format: 'mp3' }, { signal });
       return { data: Buffer.from(await response.arrayBuffer()), mime: 'audio/mpeg' };
     },
 

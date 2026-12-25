@@ -1,14 +1,17 @@
 import { readFile } from 'node:fs/promises';
 import type { FastifyInstance } from 'fastify';
+import { fileTypeFromBuffer } from 'file-type';
 import sharp from 'sharp';
 import { z } from 'zod';
-import { imageRequestSchema, MAX_CAPTION, videoRequestSchema, type Media } from '@whsto/core';
+import { audioRequestSchema, imageRequestSchema, MAX_CAPTION, MAX_SOUND_BYTES, videoRequestSchema, type Media } from '@whsto/core';
 import type { CallContext } from '../ai/router.ts';
 import { aiRateLimit, type User } from '../context.ts';
 import { ok, type Db } from '../db.ts';
 import { AppError } from '../errors.ts';
+import { clean, forListening, joinSounds, toMp3, toSrt, trim } from '../media/audio.ts';
 import { check, CUTOUT, cropTo, enlarge, prepare, SIZES, styled, VARIATION } from '../media/images.ts';
-import { createJobs, MEDIA_COLUMNS, type Row } from '../media/jobs.ts';
+import { safeName } from '../files/detect.ts';
+import { createJobs, MEDIA_COLUMNS, type Result, type Row } from '../media/jobs.ts';
 import { character, fillFrame, FRAMES, hasFfmpeg, montage, type Clip } from '../media/video.ts';
 import { page } from '../paging.ts';
 
@@ -55,11 +58,11 @@ export async function mediaRoutes(app: FastifyInstance) {
   async function open(db: Db, user: User, source: { from: 'media' | 'file'; id: string }, kinds: Media['kind'][] = ['image']) {
     if (source.from === 'media') {
       // From the unmarked original, so marks do not pile up. The result gets its own.
-      const row = ok(await admin.from('media').select('kind, seconds, original_path').eq('id', source.id).eq('user_id', user.id).in('kind', kinds).eq('status', 'ready').single());
-      return { kind: row.kind as Media['kind'], seconds: Number(row.seconds ?? 0), read: () => download('originals', row.original_path as string) };
+      const row = ok(await admin.from('media').select('kind, tool, seconds, path, original_path').eq('id', source.id).eq('user_id', user.id).in('kind', kinds).eq('status', 'ready').single());
+      return { kind: row.kind as Media['kind'], seconds: Number(row.seconds ?? 0), tool: row.tool as string, read: () => (row.original_path ? download('originals', row.original_path as string) : download('media', row.path as string)) };
     }
     const { storage_path } = ok(await db.from('attachments').select('storage_path').eq('id', source.id).eq('kind', 'image').single());
-    return { kind: 'image' as const, seconds: 0, read: () => download('attachments', storage_path as string) };
+    return { kind: 'image' as const, tool: 'file', seconds: 0, read: () => download('attachments', storage_path as string) };
   }
 
   async function toEnglish(prompt: string, ctx: CallContext): Promise<string> {
@@ -110,6 +113,67 @@ export async function mediaRoutes(app: FastifyInstance) {
     return reply.status(202).send(media);
   });
 
+  /** Something to listen to: subtitles are filed under sound but have none. */
+  async function openSound(user: User, id: string, kinds: Media['kind'][] = ['audio']) {
+    const source = await open(user.db, user, { from: 'media', id }, kinds);
+    if (source.tool === 'subtitles') throw new AppError(404, 'not_found');
+    return source;
+  }
+
+  app.post('/media/audio', aiRateLimit, async (request, reply) => {
+    const { user } = request;
+    const { tool, prompt, voice, sources, start, end } = audioRequestSchema.parse(request.body);
+    if (!hasFfmpeg() || (tool === 'narrate' && !await ai.can('tts')) || (tool === 'subtitles' && !await ai.can('stt', { timed: true }))) throw new AppError(503, 'ai_unavailable');
+    const opened: Awaited<ReturnType<typeof open>>[] = [];
+    for (const id of sources) opened.push(await openSound(user, id, tool === 'subtitles' ? ['audio', 'video'] : ['audio']));
+    const options = tool === 'narrate' ? { voice } : tool === 'trim' ? { start, end } : { sources };
+    const row = { kind: 'audio' as const, tool, prompt, options, parent_id: sources.length === 1 ? sources[0]! : null };
+
+    // Cutting and cleaning cost nothing, so only the tools that call a model count.
+    const media = await begin(user, row, tool === 'narrate' || tool === 'subtitles', async ({ ctx, dir, heavy }) => {
+      const done = (file: Result['file'] & object, more: Partial<Result> = {}): Result => ({ original: file.data, ai: false, file, ...more });
+      if (tool === 'narrate') {
+        const { data, route } = await ai.speak(prompt, voice, { ...ctx, task: 'narrate' });
+        return done(await heavy(() => toMp3(data, dir, ctx.signal)), { ai: true, provider: route.provider, model: route.model });
+      }
+      if (tool === 'subtitles') {
+        const speech = await heavy(async () => forListening(await opened[0]!.read(), dir, ctx.signal));
+        if (!speech) throw new AppError(400, 'no_sound');
+        const { lines, route } = await ai.subtitles({ data: speech, name: 'speech.mp3', mime: 'audio/mpeg' }, { ...ctx, task: 'subtitles' });
+        if (!lines.length) throw new AppError(400, 'no_speech');
+        return done({ data: Buffer.from(toSrt(lines)), mime: 'application/x-subrip', ext: 'srt', seconds: lines.at(-1)!.end },
+          { ai: true, provider: route.provider, model: route.model, options: { ...options, text: lines.map((l) => l.text.trim()).join('\n') } });
+      }
+      return done(await heavy(async () => {
+        if (tool === 'clean') return clean(await opened[0]!.read(), dir, ctx.signal);
+        if (tool === 'trim') return trim(await opened[0]!.read(), start, end, dir, ctx.signal);
+        return joinSounds((async function* () { for (const s of opened) yield await s.read(); })(), dir, ctx.signal);
+      }));
+    });
+    return reply.status(202).send(media);
+  });
+
+  /** Adds a recording or music of the person's own, to work on. */
+  app.post('/media/audio/upload', aiRateLimit, async (request, reply) => {
+    if (!hasFfmpeg()) throw new AppError(503, 'ai_unavailable');
+    const file = await request.file({ limits: { fileSize: MAX_SOUND_BYTES } });
+    if (!file) throw new AppError(400, 'validation');
+    const data = await file.toBuffer();
+    const type = await fileTypeFromBuffer(data);
+    // Phones record sound into containers that are also used for video.
+    if (!type || !/^(audio|video)\//.test(type.mime)) throw new AppError(415, 'file_type');
+    const label = file.fields['name'];
+    const name = safeName(label && 'value' in label ? String(label.value) : file.filename);
+    const media = await begin(request.user, { kind: 'audio', tool: 'added', prompt: name, options: {}, parent_id: null }, false, async ({ ctx, dir, heavy }) => {
+      const sound = await heavy(() => toMp3(data, dir, ctx.signal)).catch((error: unknown) => {
+        if (ctx.signal.aborted) throw error;
+        throw new AppError(415, 'file_type');
+      });
+      return { original: sound.data, ai: false, file: sound };
+    });
+    return reply.status(202).send(media);
+  });
+
   /** Words for an advert, from what the person says about it and nothing else. */
   async function writeAdvert(about: string, pictures: number, ctx: CallContext) {
     const raw = await ai.text({
@@ -124,13 +188,14 @@ export async function mediaRoutes(app: FastifyInstance) {
 
   app.post('/media/videos', aiRateLimit, async (request, reply) => {
     const { user } = request;
-    const { tool, prompt, ratio, seconds, clips, title, call, move } = videoRequestSchema.parse(request.body);
+    const { tool, prompt, ratio, seconds, clips, title, call, move, sound } = videoRequestSchema.parse(request.body);
     const films = tool === 'film' || tool === 'animate';
     if (!hasFfmpeg() || (films && !await ai.can('video', { vision: tool === 'animate' }))) throw new AppError(503, 'ai_unavailable');
     if (tool === 'advert' && !title && !await ai.can('text')) throw new AppError(503, 'ai_unavailable');
     const sources: Awaited<ReturnType<typeof open>>[] = [];
     for (const clip of clips) sources.push(await open(user.db, user, clip, films ? ['image'] : ['image', 'video']));
-    const options = { ratio, seconds, title, call, move, clips };
+    const track = sound ? await openSound(user, sound) : null;
+    const options = { ratio, seconds, title, call, move, clips, sound };
     const row = { kind: 'video' as const, tool, prompt, options, parent_id: clips.length === 1 && clips[0]!.from === 'media' ? clips[0]!.id : null };
 
     const media = await begin(user, row, true, async ({ ctx, dir, heavy }) => {
@@ -144,6 +209,7 @@ export async function mediaRoutes(app: FastifyInstance) {
       // What the person wrote wins; the AI fills in only an advert without a title.
       const written = tool === 'advert' && !title ? await writeAdvert(prompt, clips.length, ctx) : null;
       const words = { title: title || written?.title || '', call: call || written?.call || '', clips: clips.map((c, i) => ({ ...c, text: c.text || written?.captions[i] || '' })) };
+      const music = track ? await track.read() : null;
       async function* read(): AsyncGenerator<Clip> {
         for (const [i, source] of sources.entries()) {
           const data = await source.read();
@@ -151,7 +217,7 @@ export async function mediaRoutes(app: FastifyInstance) {
           yield source.kind === 'video' ? { kind: 'video', data, seconds: source.seconds, text } : { kind: 'image', data, text };
         }
       }
-      const path = await heavy(() => montage({ size, seconds: Math.min(seconds, 6), title: words.title, clips: read(), end: tool === 'advert' ? { title: words.title, call: words.call } : null }, dir, ctx.signal));
+      const path = await heavy(() => montage({ size, seconds: Math.min(seconds, 6), title: words.title, clips: read(), end: tool === 'advert' ? { title: words.title, call: words.call } : null, sound: music }, dir, ctx.signal));
       return { original: await readFile(path), ai: false, options: { ...options, ...words } };
     });
     return reply.status(202).send(media);
