@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { chatRequestSchema, reactionOnly, reactionReply, type ActionType, type Conversation, type Message, type Source } from '@whsto/core';
+import { chatRequestSchema, reactionOnly, reactionReply, type ActionType, type Conversation, type Message, type Mode, type Source } from '@whsto/core';
 import type { ToolSpec } from '../ai/types.ts';
 import { aiRateLimit, callContext, consume, release } from '../context.ts';
 import { ok } from '../db.ts';
@@ -21,6 +21,12 @@ const searchTool: ToolSpec = {
   schema: { properties: { query: { type: 'string', description: 'What to search for' } }, required: ['query'] },
 };
 
+const MODE = {
+  fast: { tier: 'fast', effort: 'low' }, balanced: { tier: 'smart', effort: 'medium' }, smart: { tier: 'smart', effort: 'high' },
+  research: { tier: 'smart', effort: 'high' }, creative: { tier: 'smart', effort: 'medium' }, coding: { tier: 'smart', effort: 'high' },
+  voice: { tier: 'smart', effort: 'low' },
+} as const satisfies Record<Mode | 'voice', { tier: 'fast' | 'smart'; effort: 'low' | 'medium' | 'high' }>;
+
 export async function chatRoutes(app: FastifyInstance) {
   const { admin, ai } = app.services;
 
@@ -28,12 +34,14 @@ export async function chatRoutes(app: FastifyInstance) {
     const body = chatRequestSchema.parse(request.body);
     const { user } = request;
     const { db } = user;
+    const way = MODE[body.voice ? 'voice' : body.mode];
+    const search = body.search || body.mode === 'research';
 
     // An emoji or an order for the character needs no AI model, so it costs nothing and always works.
     const reaction = !body.regenerate && !body.attachment_ids.length ? reactionOnly(body.content) : null;
     // Everything that can be refused is refused here, as a normal HTTP error.
     if (!reaction && !await ai.can('text')) throw new AppError(503, 'ai_unavailable');
-    if (!reaction && body.search && !await ai.can('search')) throw new AppError(503, 'ai_unavailable');
+    if (!reaction && search && !await ai.can('search')) throw new AppError(503, 'ai_unavailable');
     let conversation: Conversation | null = body.conversation_id
       ? ok(await db.from('conversations').select(CONVERSATION).eq('id', body.conversation_id).single())
       : null;
@@ -157,10 +165,10 @@ export async function chatRoutes(app: FastifyInstance) {
       const tools = Object.values(actionTools).filter((t) => profile.memory_enabled || t.name !== 'save_memory');
       const messages = await buildHistory(app.services, db, conversationId, body.timezone, ctx);
       const answer = ai.streamText({
-        system: chatSystem({ name: profile.display_name, locale: body.locale, memories, voice: body.voice, search: body.search }),
-        messages, maxTokens: MAX_OUTPUT, effort: body.voice ? 'low' : 'medium',
-        tools: body.search ? [...tools, searchTool] : tools, onTool: runTool, signal: ctx.signal,
-      }, ctx, { tier: 'smart', pdf: messages.some((m) => m.parts.some((p) => p.type === 'pdf')) });
+        system: chatSystem({ name: profile.display_name, locale: body.locale, memories, voice: body.voice, search, mode: body.mode }),
+        messages, maxTokens: MAX_OUTPUT, effort: way.effort,
+        tools: search ? [...tools, searchTool] : tools, onTool: runTool, signal: ctx.signal,
+      }, ctx, { tier: way.tier, strength: body.voice ? 'voice' : body.mode, pdf: messages.some((m) => m.parts.some((p) => p.type === 'pdf')) });
       for (;;) {
         const { done, value } = await answer.next();
         if (done) {

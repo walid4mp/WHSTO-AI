@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MODES } from './admin.ts';
 
 const isTimezone = (tz: string) => {
   try {
@@ -78,6 +79,7 @@ export const chatRequestSchema = z.strictObject({
   regenerate: z.boolean().default(false),
   search: z.boolean().default(false),
   voice: z.boolean().default(false),
+  mode: z.enum(MODES).default('balanced'),
   timezone: timezoneSchema.default('UTC'),
   locale: localeSchema.default('en'),
 }).refine((r) => (r.regenerate ? r.conversation_id !== null : r.content.length > 0 || r.attachment_ids.length > 0), 'empty message');

@@ -4,10 +4,10 @@ import type { Config } from './config.ts';
 import type { Db } from './db.ts';
 import { ok } from './db.ts';
 import { AppError } from './errors.ts';
-import type { UsageKind } from '@whsto/core';
+import type { Role, UsageKind } from '@whsto/core';
 
 export interface Services { config: Config; admin: Db; ai: AiRouter }
-export interface User { id: string; email: string; db: Db; token: string }
+export interface User { id: string; email: string; role: Role; db: Db; token: string }
 
 declare module 'fastify' {
   interface FastifyInstance { services: Services }

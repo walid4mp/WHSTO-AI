@@ -28,7 +28,7 @@ export async function accountRoutes(app: FastifyInstance) {
   async function present(user: User, row: Record<string, unknown>): Promise<Profile> {
     const { avatar_path, ...rest } = row;
     const signed = avatar_path ? await admin.storage.from('avatars').createSignedUrl(avatar_path as string, 3600) : null;
-    return { ...rest, email: user.email, avatar_url: signed?.data?.signedUrl ?? null } as Profile;
+    return { ...rest, email: user.email, role: user.role, avatar_url: signed?.data?.signedUrl ?? null } as Profile;
   }
   const profile = async (user: User) => ok(await user.db.from('profiles').select(COLUMNS).eq('id', user.id).single());
 
@@ -88,6 +88,10 @@ export async function accountRoutes(app: FastifyInstance) {
     const client = createClient(config.SUPABASE_URL, config.SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
     const { error } = await client.auth.signInWithPassword({ email: user.email, password });
     if (error) throw error.status && error.status >= 500 ? error : new AppError(403, 'password');
+    if (user.role === 'platform_owner') {
+      const others = ok(await admin.from('user_access').select('user_id').eq('role', 'platform_owner').neq('user_id', user.id));
+      if (!others.length) throw new AppError(409, 'last_owner');
+    }
     // Files first: database rows cascade with the account, stored objects do not.
     await removeFolder(admin, 'attachments', user.id);
     await removeFolder(admin, 'avatars', user.id);

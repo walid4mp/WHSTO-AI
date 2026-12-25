@@ -8,11 +8,11 @@ import { AiError, type ProviderAdapter, type TextRequest } from '../../src/ai/ty
 import type { Db } from '../../src/db.ts';
 
 /** Just enough of the database client for the router. */
-function fakeDb(options: { spend?: number } = {}) {
+function fakeDb(options: { spend?: number; paid?: boolean; catalog?: Record<string, object> } = {}) {
   const records: Record<string, unknown>[] = [];
   const row = (provider_id: string, priority: number, extra = {}) => ({
     provider_id, model: `${provider_id}-model`, capability: 'text', tier: 'smart', vision: true, priority,
-    input_usd_per_mtok: '2', output_usd_per_mtok: '10', cached_usd_per_mtok: '0.2', unit_usd: '0', ...extra,
+    input_usd_per_mtok: '2', output_usd_per_mtok: '10', cached_usd_per_mtok: '0.2', unit_usd: '0', billing: 'paid', strengths: [], ...extra, ...options.catalog?.[provider_id],
   });
   const catalog = [row('second', 20), row('first', 10), row('blind', 5, { vision: false, tier: 'fast' })];
   const db = {
@@ -22,7 +22,7 @@ function fakeDb(options: { spend?: number } = {}) {
       const chain: Record<string, unknown> = {};
       for (const m of ['select', 'eq']) chain[m] = () => chain;
       chain.order = async () => ({ data: catalog, error: null });
-      chain.single = async () => ({ data: { value: 10 }, error: null });
+      chain.in = async () => ({ data: [{ key: 'daily_budget_usd', value: 10 }, { key: 'paid_models', value: options.paid ?? true }], error: null });
       return chain;
     },
   } as unknown as Db;
@@ -51,6 +51,28 @@ describe('AI router', () => {
     const { db, records } = fakeDb();
     expect(await router(db, fails('first'), says('second', 'two')).text(request(), ctx(), { tier: 'smart' })).toBe('two');
     expect(records.map((r) => [r.provider, r.status])).toEqual([['first', 'error'], ['second', 'ok']]);
+  });
+  it('never moves a free request to a paid model', async () => {
+    const { db, records } = fakeDb({ catalog: { first: { billing: 'free' } } });
+    await expect(router(db, fails('first'), says('second', 'paid')).text(request(), ctx(), { tier: 'smart' })).rejects.toMatchObject({ code: 'ai_failed' });
+    expect(records.map((r) => r.provider)).toEqual(['first']);
+    // Nor for a model that suits the job better.
+    const better = fakeDb({ catalog: { first: { billing: 'free' }, second: { strengths: ['coding'] } } });
+    expect(await router(better.db, says('first', 'free'), says('second', 'paid')).text(request(), ctx(), { tier: 'smart', strength: 'coding' })).toBe('free');
+  });
+  it('uses only free models when paid ones are switched off', async () => {
+    const { db } = fakeDb({ paid: false, catalog: { second: { billing: 'free' } } });
+    expect(await router(db, says('first', 'paid'), says('second', 'free')).text(request(), ctx(), { tier: 'smart' })).toBe('free');
+    await expect(router(fakeDb({ paid: false }).db, says('first', 'paid')).text(request(), ctx())).rejects.toMatchObject({ code: 'ai_unavailable' });
+  });
+  it('prefers a model that suits the job, unless it just failed', async () => {
+    const { db } = fakeDb({ catalog: { second: { strengths: ['coding'] } } });
+    const ai = router(db, says('first', 'one'), says('second', 'two'));
+    expect(await ai.text(request(), ctx(), { tier: 'smart', strength: 'coding' })).toBe('two');
+    expect(await ai.text(request(), ctx(), { tier: 'smart', strength: 'creative' })).toBe('one');
+    const tired = router(db, says('first', 'one'), fails('second'));
+    expect(await tired.text(request(), ctx(), { tier: 'smart', strength: 'coding' })).toBe('one');
+    expect(await tired.text(request(), ctx(), { tier: 'smart', strength: 'coding' })).toBe('one');
   });
   it('does not restart an answer that already began', async () => {
     const { db } = fakeDb();

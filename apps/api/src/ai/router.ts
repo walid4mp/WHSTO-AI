@@ -50,17 +50,29 @@ const METHODS: Record<Capability, keyof ProviderAdapter> = {
 };
 const mockRoute = (capability: Capability, tier: Route['tier']): Route => ({
   provider: 'mock', model: 'simulator', capability, tier, vision: true, priority: 0,
-  inputUsd: 0, outputUsd: 0, cachedUsd: 0, unitUsd: 0,
+  inputUsd: 0, outputUsd: 0, cachedUsd: 0, unitUsd: 0, billing: 'free', strengths: [],
 });
 export const mockCatalog: Route[] = [
   mockRoute('text', 'smart'), mockRoute('text', 'fast'), mockRoute('stt', 'smart'), mockRoute('search', 'smart'),
 ];
 
 export interface CallContext { userId: string; task: string; signal: AbortSignal }
-interface Needs { tier?: Route['tier']; vision?: boolean; pdf?: boolean }
+interface Needs { strength?: string; tier?: Route['tier']; vision?: boolean; pdf?: boolean }
 
 export function costOf(route: Route, usage: TokenUsage): number {
   return (usage.input * route.inputUsd + usage.output * route.outputUsd + usage.cached * route.cachedUsd) / 1e6 + route.unitUsd;
+}
+
+/**
+ * The order in which models are tried: working ones first, then those that suit the job.
+ * What the best of them costs decides the rest: a free start stays free, whatever fails.
+ */
+export function order(routes: Route[], isResting: (r: Route) => boolean, strength?: string): Route[] {
+  const awake = [...routes.filter((r) => !isResting(r)), ...routes.filter(isResting)];
+  const kept = awake[0]?.billing === 'free' ? awake.filter((r) => r.billing === 'free') : awake;
+  if (!strength) return kept;
+  const suits = (r: Route) => !isResting(r) && r.strengths.includes(strength) && r.billing === kept[0]!.billing;
+  return [...kept.filter(suits), ...kept.filter((r) => !suits(r))];
 }
 
 export class AiRouter {
@@ -76,6 +88,40 @@ export class AiRouter {
     this.log = log;
   }
 
+  isResting(r: { provider: string; model: string }) {
+    return (this.resting.get(`${r.provider}/${r.model}`) ?? 0) > Date.now();
+  }
+  private rest(r: Route) {
+    this.resting.set(`${r.provider}/${r.model}`, Date.now() + COOLDOWN);
+  }
+  /** Makes an administrator's change take effect at once on this instance. */
+  forgetCatalog() {
+    this.catalog = null;
+  }
+  adapter(id: string) {
+    return this.adapters.get(id);
+  }
+  /** Asks one model for one word. Used by administrators, so it ignores the catalogue, but it is recorded and counts. */
+  async test(route: Route, ctx: CallContext): Promise<{ ok: boolean; latency_ms: number; error: string | null }> {
+    const usage: TokenUsage = { input: 0, output: 0, cached: 0 };
+    const startedAt = Date.now();
+    let error: Error | null = null;
+    try {
+      const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(30_000)]);
+      let text = '';
+      for await (const e of this.adapters.get(route.provider)!.streamText!(route.model, {
+        system: 'Reply with the single word: ready', messages: [{ role: 'user', parts: [{ type: 'text', text: 'Are you ready?' }] }], maxTokens: 1000, effort: 'low', signal,
+      }, usage)) if (e.type === 'text') text += e.text;
+      if (!text.trim()) error = new Error('empty answer');
+    } catch (e) {
+      error = e as Error;
+    }
+    await this.record(route, ctx, usage, startedAt, error);
+    if (error) this.rest(route);
+    else this.resting.delete(`${route.provider}/${route.model}`);
+    return { ok: !error, latency_ms: Date.now() - startedAt, error: error ? error.message.slice(0, 300) : null };
+  }
+
   get isMock() {
     return this.adapters.has('mock');
   }
@@ -89,7 +135,7 @@ export class AiRouter {
       const routes = rows.map((r): Route => ({
         provider: r.provider_id, model: r.model, capability: r.capability, tier: r.tier, vision: r.vision, priority: r.priority,
         inputUsd: Number(r.input_usd_per_mtok), outputUsd: Number(r.output_usd_per_mtok),
-        cachedUsd: Number(r.cached_usd_per_mtok), unitUsd: Number(r.unit_usd),
+        cachedUsd: Number(r.cached_usd_per_mtok), unitUsd: Number(r.unit_usd), billing: r.billing, strengths: r.strengths ?? [],
       }));
       this.catalog = { routes, at: Date.now() };
       return routes;
@@ -118,12 +164,16 @@ export class AiRouter {
   private async select(capability: Capability, needs: Needs = {}): Promise<Route[]> {
     const routes = await this.routes(capability, needs);
     if (!routes.length) throw new AppError(503, 'ai_unavailable');
-    const [spend, setting] = await Promise.all([
+    const [spend, settings] = await Promise.all([
       this.db.rpc('ai_spend_today'),
-      this.db.from('app_settings').select('value').eq('key', 'daily_budget_usd').single(),
+      this.db.from('app_settings').select('key, value').in('key', ['daily_budget_usd', 'paid_models']),
     ]);
-    if (Number(ok(spend)) >= Number(ok(setting).value)) throw new AppError(503, 'budget');
-    return routes;
+    const setting = new Map(ok(settings).map((s) => [s.key as string, s.value as unknown]));
+    if (Number(ok(spend)) >= Number(setting.get('daily_budget_usd') ?? 0)) throw new AppError(503, 'budget');
+    const isResting = (r: Route) => this.isResting(r);
+    const allowed = order(setting.get('paid_models') === false ? routes.filter((r) => r.billing === 'free') : routes, isResting, needs.strength);
+    if (!allowed.length) throw new AppError(503, 'ai_unavailable');
+    return allowed;
   }
 
   private async record(route: Route, ctx: CallContext, usage: TokenUsage, startedAt: number, error: unknown) {
@@ -149,13 +199,10 @@ export class AiRouter {
       ...needs,
       vision: needs.vision || request.messages.some((m) => m.parts.some((p) => p.type === 'image')),
     });
-    const key = (r: Route) => `${r.provider}/${r.model}`;
-    const isResting = (r: Route) => (this.resting.get(key(r)) ?? 0) > Date.now();
-    const ordered = [...routes.filter((r) => !isResting(r)), ...routes.filter(isResting)];
     let failure: unknown;
-    for (const [position, route] of ordered.entries()) {
+    for (const [position, route] of routes.entries()) {
       const adapter = this.adapters.get(route.provider)!;
-      const firstWait = position < ordered.length - 1 ? adapter.patience ?? IDLE_TIMEOUT : IDLE_TIMEOUT;
+      const firstWait = position < routes.length - 1 ? adapter.patience ?? IDLE_TIMEOUT : IDLE_TIMEOUT;
       const usage: TokenUsage = { input: 0, output: 0, cached: 0 };
       const startedAt = Date.now();
       const idle = new AbortController();
@@ -187,7 +234,7 @@ export class AiRouter {
       failure = error;
       this.log.warn({ err: error, provider: route.provider, model: route.model, task: ctx.task }, 'AI provider failed');
       if (error instanceof AiError && error.code === 'ai_refused') break;
-      this.resting.set(key(route), Date.now() + COOLDOWN);
+      this.rest(route);
       if (started) break;
     }
     throw failure instanceof AiError ? new AppError(502, failure.code) : new AppError(502, 'ai_failed');

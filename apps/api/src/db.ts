@@ -22,7 +22,8 @@ interface Result<T> { data: T; error: { code?: string; message: string } | null 
 export function ok<T>(result: Result<T>): NonNullable<T> {
   const { data, error } = result;
   if (error) {
-    if (error.code === 'PGRST116' || error.code === '23503') throw notFound();
+    if (['PGRST116', '23503', 'P0002'].includes(error.code ?? '')) throw notFound();
+    if (error.code === '42501') throw new AppError(403, 'forbidden');
     if (error.code === '23505') throw new AppError(409, 'duplicate');
     if (error.code === '23514' || error.code?.startsWith('22')) throw new AppError(400, 'validation');
     throw new Error(`Database error ${error.code ?? ''}: ${error.message}`);

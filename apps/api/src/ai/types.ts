@@ -25,6 +25,17 @@ export interface SearchHit { title: string; url: string; snippet: string; publis
 /** `notes` holds findings from providers whose raw page text is not readable. */
 export interface SearchResult { hits: SearchHit[]; notes?: string }
 
+export interface ListedModel {
+  model: string;
+  display_name?: string | undefined;
+  vision?: boolean;
+  context_tokens?: number | undefined;
+  max_output_tokens?: number | undefined;
+  /** US dollars per million tokens, when the list has prices. */
+  input_usd?: number;
+  output_usd?: number;
+}
+
 /**
  * One adapter per provider; implement only the methods it supports.
  * Adapters throw AiError for known failures and let `usage` accumulate as they go,
@@ -40,6 +51,8 @@ export interface ProviderAdapter {
   transcribe?(model: string, audio: { data: Buffer; name: string; mime: string }, signal: AbortSignal): Promise<string>;
   speak?(model: string, text: string, signal: AbortSignal): Promise<{ data: Buffer; mime: string }>;
   embed?(model: string, texts: string[], usage: TokenUsage, signal: AbortSignal): Promise<number[][]>;
+  /** Text models the provider offers now, from its own list. */
+  listModels?(signal: AbortSignal): Promise<ListedModel[]>;
   search?(model: string, query: string, usage: TokenUsage, signal: AbortSignal): Promise<SearchResult>;
 }
 
@@ -55,6 +68,9 @@ export interface Route {
   outputUsd: number;
   cachedUsd: number;
   unitUsd: number;
+  /** A request that starts on a free model never moves to a paid one. */
+  billing: 'free' | 'paid';
+  strengths: string[];
 }
 
 export class AiError extends Error {

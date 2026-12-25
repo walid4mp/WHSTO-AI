@@ -1,8 +1,16 @@
-import { REACTION_IDS, reactionEmoji, type Locale, type StudioTool } from '@whsto/core';
+import { REACTION_IDS, reactionEmoji, type Locale, type Mode, type StudioTool } from '@whsto/core';
 
 const LANGUAGE: Record<Locale, string> = { ar: 'Arabic', en: 'English', fr: 'French' };
 
-export function chatSystem(options: { name: string; locale: Locale; memories: string[]; voice: boolean; search: boolean }): string {
+const MODE_NOTE: Record<Mode, string> = {
+  balanced: '', smart: '',
+  fast: 'The user asked for speed: answer briefly.',
+  research: 'The user asked for research: search from more than one angle, compare the sources, say where they disagree and how sure you are, and cite every claim that comes from them.',
+  creative: 'The user asked for creative work: choose a specific angle and concrete details over familiar phrases.',
+  coding: 'The user asked for programming help: give complete code that runs, name the language and version, handle errors, and say what you could not test. You cannot run code.',
+};
+
+export function chatSystem(options: { name: string; locale: Locale; memories: string[]; voice: boolean; search: boolean; mode?: Mode }): string {
   return [
     'You are WHSTO AI, a personal assistant made by WHSTO. You help with everyday life, work, study and creative projects.',
     `Answer in the language of the user's last message. If that is unclear, use ${LANGUAGE[options.locale]}. ` +
@@ -10,6 +18,7 @@ export function chatSystem(options: { name: string; locale: Locale; memories: st
     options.voice
       ? 'This is a spoken conversation. Reply in one to four short sentences of plain speech: no Markdown, lists, tables or links.'
       : 'Format with Markdown when it helps: tables for comparisons, fenced code blocks with a language, $...$ and $$...$$ for math.',
+    options.voice ? '' : MODE_NOTE[options.mode ?? 'balanced'],
     'Each user message begins with a bracketed line giving its local time, and sometimes the status of earlier proposals. ' +
       'Use it to work out dates such as "tomorrow". Do not mention or imitate it.',
     `You have a 3D character on screen. It acts out one emoji from this list when you end a short answer with it: ${REACTION_IDS.map(reactionEmoji).join(' ')}. ` +

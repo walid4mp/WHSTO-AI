@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import type {
   BetaContentBlockParam, BetaMessageParam, BetaToolResultBlockParam, BetaToolUnion,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages';
-import { AiError, type ProviderAdapter, type SearchHit, type TextRequest, type TokenUsage } from '../types.ts';
+import { AiError, type ListedModel, type ProviderAdapter, type SearchHit, type TextRequest, type TokenUsage } from '../types.ts';
 
 const MAX_TOOL_TURNS = 6;
 type ImageMime = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
@@ -30,6 +30,14 @@ export function createAnthropic(apiKey: string): ProviderAdapter {
   return {
     id: 'anthropic',
     nativePdf: true,
+
+    async listModels(signal) {
+      const found: ListedModel[] = [];
+      for await (const m of client.models.list({}, { signal })) {
+        found.push({ model: m.id, display_name: m.display_name, vision: true, context_tokens: m.max_input_tokens ?? undefined, max_output_tokens: m.max_tokens ?? undefined });
+      }
+      return found;
+    },
 
     async *streamText(model, request, usage) {
       const messages: BetaMessageParam[] = request.messages.map((m) => ({ role: m.role, content: toContent(m) }));

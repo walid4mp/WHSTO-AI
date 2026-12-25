@@ -1,8 +1,10 @@
 import OpenAI, { toFile } from 'openai';
 import type { ChatCompletionContentPart, ChatCompletionMessageParam, ChatCompletionTool } from 'openai/resources/chat/completions';
-import { AiError, type ProviderAdapter } from '../types.ts';
+import { AiError, type ListedModel, type ProviderAdapter } from '../types.ts';
 
 const MAX_TOOL_TURNS = 6;
+/** Provider lists mix chat models with others, told apart only by name. */
+const NOT_CHAT = /embed|whisper|tts|audio|speech|transcribe|realtime|image|imagen|veo|lyria|sora|dall-e|moderation|guard|aqa|rerank|orpheus/i;
 
 interface Options {
   id?: string;
@@ -26,6 +28,27 @@ export function createOpenAi(apiKey: string, { id = 'openai', baseURL, retries =
   return {
     id,
     ...(patience ? { patience } : {}),
+
+    async listModels(signal) {
+      const found: ListedModel[] = [];
+      for await (const m of client.models.list({ signal })) {
+        // OpenRouter adds these fields to the standard list.
+        const extra = m as unknown as {
+          name?: string; context_length?: number; top_provider?: { max_completion_tokens?: number | null };
+          pricing?: { prompt?: string; completion?: string }; architecture?: { input_modalities?: string[]; output_modalities?: string[] };
+        };
+        if (NOT_CHAT.test(m.id) || (extra.architecture?.output_modalities && !extra.architecture.output_modalities.includes('text'))) continue;
+        const [input, output] = [Number(extra.pricing?.prompt ?? 0), Number(extra.pricing?.completion ?? 0)];
+        // A negative price means "depends on the model chosen", which cannot be budgeted for.
+        if (!(input >= 0 && output >= 0)) continue;
+        found.push({
+          model: m.id.replace(/^models\//, ''), display_name: extra.name, vision: extra.architecture?.input_modalities?.includes('image') ?? false,
+          context_tokens: extra.context_length || undefined, max_output_tokens: extra.top_provider?.max_completion_tokens || undefined,
+          input_usd: input * 1e6, output_usd: output * 1e6,
+        });
+      }
+      return found;
+    },
 
     async *streamText(model, request, usage) {
       const messages: ChatCompletionMessageParam[] = [

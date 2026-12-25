@@ -14,6 +14,7 @@ import { AppError } from './errors.ts';
 import { startReminderWorker } from './jobs/reminders.ts';
 import { accountRoutes } from './modules/account.ts';
 import { actionRoutes } from './modules/actions.ts';
+import { adminRoutes } from './modules/admin.ts';
 import { chatRoutes } from './modules/chat.ts';
 import { conversationRoutes } from './modules/conversations.ts';
 import { fileRoutes } from './modules/files.ts';
@@ -72,7 +73,7 @@ export async function buildApp(config: Config, overrides: { adapters?: Map<strin
       registerAuth(secured);
       for (const routes of [
         accountRoutes, conversationRoutes, chatRoutes, fileRoutes, recordRoutes,
-        actionRoutes, studioRoutes, voiceRoutes, usageRoutes,
+        actionRoutes, studioRoutes, voiceRoutes, usageRoutes, adminRoutes,
       ]) await secured.register(routes);
     });
   }, { prefix: '/v1' });

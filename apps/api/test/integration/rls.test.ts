@@ -54,6 +54,20 @@ describe('row level security', () => {
     expect(linked.error?.code).toBe('23503');
   });
 
+  it('keeps roles and the administrators\' trail away from every client, and the trail unchangeable for the server', async () => {
+    for (const table of ['user_access', 'audit_logs', 'ai_model_catalog', 'ai_providers', 'app_settings']) {
+      expect((await bob.db.from(table).select('*')).error?.code, table).toBe('42501');
+    }
+    expect((await bob.db.from('user_access').insert({ user_id: bob.id, role: 'platform_owner' })).error?.code).toBe('42501');
+    for (const [name, args] of Object.entries({
+      admin_set_role: { p_actor: bob.id, p_target: bob.id, p_role: 'admin', p_ip: null }, bootstrap_platform_owner: { p_user: bob.id },
+      write_audit: { p_actor: bob.id, p_role: 'x', p_action: 'x', p_type: 'x', p_target: 'x', p_detail: {}, p_ip: 'x' },
+    })) expect((await bob.db.rpc(name, args)).error?.code, name).toBe('42501');
+    expect((await admin.rpc('bootstrap_platform_owner', { p_user: bob.id })).error?.code).toBe('42501');
+    expect((await admin.from('user_access').insert({ user_id: bob.id, role: 'admin' })).error?.code).toBe('42501');
+    expect((await admin.from('audit_logs').delete().gt('id', 0)).error?.code).toBe('42501');
+  });
+
   it('blocks forging server-written data, even one\'s own', async () => {
     const attempts = [
       bob.db.from('messages').insert({ user_id: bob.id, conversation_id: conversation, role: 'assistant' }),
